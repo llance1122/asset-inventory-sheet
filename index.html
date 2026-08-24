@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>資產自主盤點資料表 產生器</title>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<header>
+  <h1>資產自主盤點資料表 產生器</h1>
+  <span class="sub">批次輸入 → 照片自動配對 → 一鍵產出 PDF（每項一頁）</span>
+</header>
+
+<main>
+
+<!-- ── 步驟 1 ── -->
+<section class="step">
+  <h2><span class="n">1</span>匯入資產清單</h2>
+  <div class="body">
+    <div class="tabs">
+      <button data-tab="pdf" aria-selected="true">上傳固定資產盤點表</button>
+      <button data-tab="manual" aria-selected="false">手動新增</button>
+    </div>
+
+    <div class="pane on" id="pane-pdf">
+      <div class="row" style="margin-bottom:10px">
+        <div><label class="fld">保管人（會帶入每一項）</label><input id="impKeeper" style="width:150px"></div>
+        <div><label class="fld">分機</label><input id="impExt" style="width:110px"></div>
+        <div style="align-self:end;color:var(--muted);font-size:12.5px">
+          數量一律填 1，盤點日期預設今天，之後都能在下方表格直接改。
+        </div>
+      </div>
+      <div class="drop" id="dropSheet">點此選擇，或把<b>固定資產盤點表 PDF</b> 拖進來</div>
+      <input type="file" id="fileSheet" accept=".pdf,.csv" hidden>
+      <div class="bar" id="impBar"><i></i></div>
+      <div id="impMsg"></div>
+      <p class="hint">
+        對應方式：<b>中文名稱→設備名稱、資產編號→設備編號、存放位置→放置位置</b>。
+        重複的資產編號只會匯入一次。
+      </p>
+    </div>
+
+    <div class="pane" id="pane-manual">
+      <div class="f3">
+        <div><label class="fld">設備名稱</label><input id="m_name"></div>
+        <div><label class="fld">設備編號</label><input id="m_no"></div>
+        <div><label class="fld">數量</label><input id="m_qty" value="1"></div>
+      </div>
+      <div class="f3" style="margin-top:8px">
+        <div><label class="fld">保管人</label><input id="m_keeper"></div>
+        <div><label class="fld">分機</label><input id="m_ext"></div>
+        <div><label class="fld">放置位置</label><input id="m_loc"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="primary" id="btnAddOne">新增一筆</button></div>
+    </div>
+
+    <div class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+      <b style="font-size:13px">共同欄位一次套用：</b>
+      <input id="bulkKeeper" placeholder="保管人" style="width:130px">
+      <input id="bulkExt" placeholder="分機" style="width:90px">
+      <input id="bulkLoc" placeholder="放置位置" style="width:200px">
+      <input id="bulkDate" placeholder="盤點日期 115/08/21" style="width:150px">
+      <button id="btnBulk">套用到全部</button>
+      <button id="btnToday">帶入今天</button>
+    </div>
+  </div>
+</section>
+
+<!-- ── 步驟 2 ── -->
+<section class="step">
+  <h2><span class="n">2</span>加入佐證照片</h2>
+  <div class="body">
+    <div class="drop" id="dropPhoto">點此選照片，或把整個<b>照片資料夾</b>拖進來</div>
+    <input type="file" id="filePhoto" accept="image/*" multiple hidden>
+    <input type="file" id="filePick" accept="image/*" multiple hidden>
+    <p class="hint">
+      配對規則：<b>檔名只要含有該項的設備編號就會自動歸位</b>（例如
+      <span class="mono">9G64T00740_1.jpg</span>、<span class="mono">9G64T00740_2.jpg</span>）。
+      一項最多 2 張，超出的會留在下面的「未配對照片」，不會被丟掉。<br>
+      加錯了隨時可以改：下方表格的照片按右上角 <b>×</b> 移除（會退回未配對區），
+      按空格的 <b>＋</b> 直接補照片。
+    </p>
+    <div class="row" style="margin-top:10px">
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+        <input type="checkbox" id="optCompress" checked style="width:auto">壓縮照片（長邊
+        <input id="optMaxPx" value="1600" style="width:64px;padding:2px 6px"> px，品質
+        <input id="optQuality" value="0.75" style="width:56px;padding:2px 6px">）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+        <input type="checkbox" id="optDate" style="width:auto">用照片日期回填盤點日期
+      </label>
+    </div>
+    <div class="bar" id="photoBar"><i></i></div>
+    <div id="poolWrap"></div>
+  </div>
+</section>
+
+<!-- ── 步驟 3 ── -->
+<section class="step">
+  <h2><span class="n">3</span>檢查與產出</h2>
+  <div class="body">
+    <div class="stats" id="stats"></div>
+    <div class="row" style="margin:12px 0">
+      <button class="primary" id="btnPdf">產出 PDF（全部）</button>
+      <button id="btnPdfReady">只產出照片齊全的</button>
+      <button id="btnSplit">分批產出（每 50 項一個檔）</button>
+      <button id="btnCsv">下載目前清單 CSV</button>
+      <button id="btnDocx">產出 Word</button>
+      <button class="danger" id="btnClear">清空</button>
+    </div>
+    <div class="row" style="font-size:13px;color:var(--muted)">
+      PDF 文字解析度
+      <select id="pdfDpi" style="width:150px">
+        <option value="150">150 dpi（檔案最小）</option>
+        <option value="200" selected>200 dpi（建議）</option>
+        <option value="300">300 dpi（最清晰）</option>
+      </select>
+      <span>照片以原始 JPEG 直接嵌入，不受這個設定影響。</span>
+    </div>
+    <div class="bar" id="genBar"><i></i></div>
+    <div class="scroll"><table class="grid" id="tbl"></table></div>
+    <div class="warnbox" id="warnbox" style="display:none"></div>
+  </div>
+</section>
+
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h"><span id="dlgTitle">預覽</span><button onclick="dlg.close()">關閉</button></div>
+  <div class="dlg-b" id="dlgBody"></div>
+</dialog>
+<!-- 一般 <script>（非 module），才能用 file:// 直接雙擊開啟。
+     載入順序即相依順序：core 最先、app 最後。 -->
+<script src="assets/js/core.js"></script>
+<script src="assets/js/pdf-reader.js"></script>
+<script src="assets/js/photos.js"></script>
+<script src="assets/js/export-docx.js"></script>
+<script src="assets/js/export-pdf.js"></script>
+<script src="assets/js/render.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

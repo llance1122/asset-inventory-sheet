@@ -1,0 +1,1477 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>資產自主盤點資料表 產生器</title>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --ink:#1a1d23; --muted:#6b7280; --line:#dfe3e8;
+  --accent:#1f6feb; --accent-weak:#e8f0fe; --ok:#137333; --warn:#b45309; --danger:#c02626;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.6 "Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px;
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:700}
+header .sub{color:var(--muted);font-size:12.5px}
+main{max-width:1180px;margin:0 auto;padding:18px 20px 80px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
+.step>h2{margin:0;padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px;
+  display:flex;align-items:center;gap:9px}
+.step>h2 .n{background:var(--accent);color:#fff;width:22px;height:22px;border-radius:50%;
+  display:grid;place-items:center;font-size:12px;flex:none}
+.step .body{padding:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{font:inherit;padding:7px 14px;border-radius:7px;border:1px solid var(--line);
+  background:#fff;cursor:pointer;color:var(--ink)}
+button:hover{background:#f0f2f5}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{color:var(--danger);border-color:#f0c9c9}
+button:disabled{opacity:.45;cursor:not-allowed}
+textarea,input,select{font:inherit;padding:6px 9px;border:1px solid var(--line);
+  border-radius:6px;background:#fff;color:var(--ink);width:100%}
+textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+label.fld{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.drop{border:2px dashed #c8cfd8;border-radius:10px;padding:22px;text-align:center;
+  color:var(--muted);background:#fafbfc;cursor:pointer}
+.drop.hot{border-color:var(--accent);background:var(--accent-weak);color:var(--accent)}
+table.grid{width:100%;border-collapse:collapse;font-size:13px}
+table.grid th,table.grid td{border:1px solid var(--line);padding:5px 7px;text-align:left;
+  vertical-align:middle}
+table.grid th{background:#f3f5f7;font-weight:600;white-space:nowrap;position:sticky;top:0}
+table.grid td input{border:1px solid transparent;padding:4px 6px;background:transparent}
+table.grid td input:focus{border-color:var(--accent);background:#fff;outline:none}
+table.grid tr.bad td{background:#fff6f6}
+.scroll{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.thumbs{display:flex;gap:5px;align-items:center}
+.thumbs img{width:40px;height:30px;object-fit:cover;border-radius:4px;border:1px solid var(--line);display:block}
+.thumbs .th{position:relative;display:inline-block;line-height:0}
+.thumbs .th .x{position:absolute;top:-6px;right:-6px;width:16px;height:16px;padding:0;
+  border-radius:50%;border:1px solid #e0b4b4;background:#fff;color:var(--danger);
+  font-size:11px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.thumbs .th .x:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
+.thumbs .slot{width:40px;height:30px;border:1px dashed #c8cfd8;border-radius:4px;padding:0;
+  display:grid;place-items:center;color:#9aa2ac;font-size:15px;background:#fafbfc;cursor:pointer}
+.thumbs .slot:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-weak)}
+.pool figure .del{width:100%;padding:1px 0;font-size:11px;margin-top:3px;
+  color:var(--danger);border-color:#f0c9c9;border-radius:5px}
+.badge{display:inline-block;padding:1px 7px;border-radius:20px;font-size:11.5px;font-weight:600}
+.badge.ok{background:#e3f5e8;color:var(--ok)}
+.badge.warn{background:#fdf1dd;color:var(--warn)}
+.badge.no{background:#fbe6e6;color:var(--danger)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+.stats b{color:var(--ink);font-size:15px}
+.bar{height:6px;background:#e6e9ed;border-radius:4px;overflow:hidden;margin-top:10px;display:none}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.pool{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pool figure{margin:0;width:104px;font-size:11px;color:var(--muted);text-align:center}
+.pool img{width:104px;height:78px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.pool figcaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog{border:none;border-radius:12px;padding:0;max-width:860px;width:94vw;
+  box-shadow:0 18px 60px rgba(0,0,0,.28)}
+dialog::backdrop{background:rgba(15,20,28,.5)}
+.dlg-h{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;
+  justify-content:space-between;align-items:center;font-weight:700}
+.dlg-b{padding:16px;max-height:74vh;overflow:auto}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{border-radius:7px 7px 0 0;border-bottom-color:transparent}
+.tabs button[aria-selected=true]{background:var(--accent-weak);border-color:var(--accent);
+  color:var(--accent);font-weight:600}
+.pane{display:none}.pane.on{display:block}
+.warnbox{background:#fdf1dd;border:1px solid #f0d9a8;color:#7a4d06;padding:10px 12px;
+  border-radius:8px;font-size:12.5px;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>資產自主盤點資料表 產生器</h1>
+  <span class="sub">批次輸入 → 照片自動配對 → 一鍵產出 PDF（每項一頁）</span>
+</header>
+
+<main>
+
+<!-- ── 步驟 1 ── -->
+<section class="step">
+  <h2><span class="n">1</span>匯入資產清單</h2>
+  <div class="body">
+    <div class="tabs">
+      <button data-tab="pdf" aria-selected="true">上傳固定資產盤點表</button>
+      <button data-tab="manual" aria-selected="false">手動新增</button>
+    </div>
+
+    <div class="pane on" id="pane-pdf">
+      <div class="row" style="margin-bottom:10px">
+        <div><label class="fld">保管人（會帶入每一項）</label><input id="impKeeper" style="width:150px"></div>
+        <div><label class="fld">分機</label><input id="impExt" style="width:110px"></div>
+        <div style="align-self:end;color:var(--muted);font-size:12.5px">
+          數量一律填 1，盤點日期預設今天，之後都能在下方表格直接改。
+        </div>
+      </div>
+      <div class="drop" id="dropSheet">點此選擇，或把<b>固定資產盤點表 PDF</b> 拖進來</div>
+      <input type="file" id="fileSheet" accept=".pdf,.csv" hidden>
+      <div class="bar" id="impBar"><i></i></div>
+      <div id="impMsg"></div>
+      <p class="hint">
+        對應方式：<b>中文名稱→設備名稱、資產編號→設備編號、存放位置→放置位置</b>。
+        重複的資產編號只會匯入一次。
+      </p>
+    </div>
+
+    <div class="pane" id="pane-manual">
+      <div class="f3">
+        <div><label class="fld">設備名稱</label><input id="m_name"></div>
+        <div><label class="fld">設備編號</label><input id="m_no"></div>
+        <div><label class="fld">數量</label><input id="m_qty" value="1"></div>
+      </div>
+      <div class="f3" style="margin-top:8px">
+        <div><label class="fld">保管人</label><input id="m_keeper"></div>
+        <div><label class="fld">分機</label><input id="m_ext"></div>
+        <div><label class="fld">放置位置</label><input id="m_loc"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="primary" id="btnAddOne">新增一筆</button></div>
+    </div>
+
+    <div class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+      <b style="font-size:13px">共同欄位一次套用：</b>
+      <input id="bulkKeeper" placeholder="保管人" style="width:130px">
+      <input id="bulkExt" placeholder="分機" style="width:90px">
+      <input id="bulkLoc" placeholder="放置位置" style="width:200px">
+      <input id="bulkDate" placeholder="盤點日期 115/08/21" style="width:150px">
+      <button id="btnBulk">套用到全部</button>
+      <button id="btnToday">帶入今天</button>
+    </div>
+  </div>
+</section>
+
+<!-- ── 步驟 2 ── -->
+<section class="step">
+  <h2><span class="n">2</span>加入佐證照片</h2>
+  <div class="body">
+    <div class="drop" id="dropPhoto">點此選照片，或把整個<b>照片資料夾</b>拖進來</div>
+    <input type="file" id="filePhoto" accept="image/*" multiple hidden>
+    <input type="file" id="filePick" accept="image/*" multiple hidden>
+    <p class="hint">
+      配對規則：<b>檔名只要含有該項的設備編號就會自動歸位</b>（例如
+      <span class="mono">9G64T00740_1.jpg</span>、<span class="mono">9G64T00740_2.jpg</span>）。
+      一項最多 2 張，超出的會留在下面的「未配對照片」，不會被丟掉。<br>
+      加錯了隨時可以改：下方表格的照片按右上角 <b>×</b> 移除（會退回未配對區），
+      按空格的 <b>＋</b> 直接補照片。
+    </p>
+    <div class="row" style="margin-top:10px">
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+        <input type="checkbox" id="optCompress" checked style="width:auto">壓縮照片（長邊
+        <input id="optMaxPx" value="1600" style="width:64px;padding:2px 6px"> px，品質
+        <input id="optQuality" value="0.75" style="width:56px;padding:2px 6px">）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+        <input type="checkbox" id="optDate" style="width:auto">用照片日期回填盤點日期
+      </label>
+    </div>
+    <div class="bar" id="photoBar"><i></i></div>
+    <div id="poolWrap"></div>
+  </div>
+</section>
+
+<!-- ── 步驟 3 ── -->
+<section class="step">
+  <h2><span class="n">3</span>檢查與產出</h2>
+  <div class="body">
+    <div class="stats" id="stats"></div>
+    <div class="row" style="margin:12px 0">
+      <button class="primary" id="btnPdf">產出 PDF（全部）</button>
+      <button id="btnPdfReady">只產出照片齊全的</button>
+      <button id="btnSplit">分批產出（每 50 項一個檔）</button>
+      <button id="btnCsv">下載目前清單 CSV</button>
+      <button id="btnDocx">產出 Word</button>
+      <button class="danger" id="btnClear">清空</button>
+    </div>
+    <div class="row" style="font-size:13px;color:var(--muted)">
+      PDF 文字解析度
+      <select id="pdfDpi" style="width:150px">
+        <option value="150">150 dpi（檔案最小）</option>
+        <option value="200" selected>200 dpi（建議）</option>
+        <option value="300">300 dpi（最清晰）</option>
+      </select>
+      <span>照片以原始 JPEG 直接嵌入，不受這個設定影響。</span>
+    </div>
+    <div class="bar" id="genBar"><i></i></div>
+    <div class="scroll"><table class="grid" id="tbl"></table></div>
+    <div class="warnbox" id="warnbox" style="display:none"></div>
+  </div>
+</section>
+
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h"><span id="dlgTitle">預覽</span><button onclick="dlg.close()">關閉</button></div>
+  <div class="dlg-b" id="dlgBody"></div>
+</dialog>
+<script>
+/* ===== assets/js/core.js ===== */
+/* ============================================================================
+ * core.js — 共用常數、資料狀態與小工具
+ * ----------------------------------------------------------------------------
+ * 提供：FIELDS / MAX_PHOTOS / state / $ / esc / key / rocToday / blankAsset / parseDelimited / mapHeader
+ * 依賴：無（最先載入）
+ * ==========================================================================*/
+
+'use strict';
+
+const FIELDS = ['設備名稱','數量','設備編號','保管人','分機','放置位置','盤點日期'];
+const MAX_PHOTOS = 2;              // 一項資產最多幾張佐證照片（表格是兩格）
+const SLOTS = [...Array(MAX_PHOTOS).keys()];
+// 匯入 CSV 時的欄名別名：不同來源的標題用字不一，這裡統一對應回 FIELDS。
+const ALIAS = {
+  '設備名稱':['設備名稱','財產名稱','品名','資產名稱','名稱','item','name'],
+  '數量'    :['數量','數量(個)','qty','quantity','件數'],
+  '設備編號':['設備編號','財產編號','資產編號','編號','財產標籤','assetno','asset_no','no'],
+  '保管人'  :['保管人','保管人員','使用人','管理人','keeper'],
+  '分機'    :['分機','分機號碼','聯絡分機','ext','extension'],
+  '放置位置':['放置位置','存放位置','位置','地點','存放地點','location','place'],
+  '盤點日期':['盤點日期','日期','date','盤點日'],
+};
+/** 欄名比對前先正規化：去掉空白與標點、轉小寫。 */
+const norm = s => String(s||'').replace(/[\s　_\-()（）:：]/g,'').toLowerCase();
+/** 把一個 CSV 標題對應到 FIELDS 裡的欄位名稱；對不到回傳 null。
+ *  先找完全相同的，再退而求其次找包含關係。 */
+function mapHeader(h){
+  const n = norm(h);
+  for (const f of FIELDS) if (ALIAS[f].some(a => norm(a) === n)) return f;
+  for (const f of FIELDS) if (n && ALIAS[f].some(a => n.includes(norm(a)))) return f;
+  return null;
+}
+
+/* ══════════════ 狀態 ══════════════ */
+/**
+ * 全域資料狀態。
+ *   assets — 資產陣列，每一項是 { ...FIELDS, _id, photos: [photo] }
+ *   pool   — 還沒配對到任何資產的照片
+ * photo 物件：{ name, blob, w, h, url, mtime, pinned?, detached? }
+ *   pinned   使用者手動指派的，自動配對不會把它搬走
+ *   detached 使用者手動移除的，自動配對不會再把它配回去
+ */
+const state = { assets: [], pool: [] };
+let seq = 0;
+/** querySelector 的簡寫。 */
+const $ = s => document.querySelector(s);
+/** escape 成安全的 HTML／XML 文字（產生 docx 的 XML 也用同一個）。 */
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/** 建立一筆資產，缺的欄位補空字串，數量預設 1、盤點日期預設今天。 */
+function blankAsset(o={}){
+  const a = { _id: ++seq, photos: [] };
+  FIELDS.forEach(f => a[f] = o[f] ?? '');
+  if (!a['數量']) a['數量'] = '1';
+  if (!a['盤點日期']) a['盤點日期'] = rocToday();
+  return a;
+}
+/** 回傳民國格式日期，例如 115/08/21。 */
+function rocToday(d = new Date()){
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()-1911}/${p(d.getMonth()+1)}/${p(d.getDate())}`;
+}
+
+/* ══════════════ 分頁切換 ══════════════ */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x===b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-'+b.dataset.tab));
+});
+
+/* ══════════════ 匯入 ══════════════ */
+/** 解析 CSV／TSV，支援雙引號跳脫；回傳二維陣列並濾掉全空的列。 */
+function parseDelimited(text, delim){
+  const rows = []; let row = [], cur = '', q = false;
+  text = text.replace(/\r\n?/g,'\n');
+  for (let i=0;i<text.length;i++){
+    const c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === delim){ row.push(cur); cur = ''; }
+    else if (c === '\n'){ row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+
+/** 正規化字串以便比對：轉大寫、去掉所有非英數字元。
+ *  用於資產編號的比對（照片檔名、下拉選單、去重都靠它）。 */
+const key = s => String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+
+/* ===== assets/js/pdf-reader.js ===== */
+/* ============================================================================
+ * pdf-reader.js — 讀「固定資產盤點表」PDF 的文字層
+ * ----------------------------------------------------------------------------
+ * 提供：readPdfText(bytes) / rowsFromPdf(result)
+ * 依賴：core.js
+ *
+ * 財產系統直接匯出的 PDF 帶有文字層，這裡把文字連同座標讀出來，
+ * 再依照欄位的 x 位置還原成表格。全程在瀏覽器本機完成，不需要 OCR。
+ * 掃描件（純圖片、沒有文字層）讀不到東西，會由 app.js 提示使用者重新匯出。
+ * ==========================================================================*/
+
+function latin1(u8){                       // 位元組 → 字元一對一，方便用正規表示式掃描
+  let s = ''; const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return s;
+}
+function a85decode(u8){
+  const out = []; let tuple = 0, n = 0;
+  for (let i = 0; i < u8.length; i++){
+    const c = u8[i];
+    if (c === 0x7E) break;                                     // ~> 結束
+    if (c <= 32) continue;                                     // 空白
+    if (c === 0x7A && n === 0){ out.push(0,0,0,0); continue; }  // z = 四個 0
+    tuple = tuple * 85 + (c - 33); n++;
+    if (n === 5){
+      out.push(Math.floor(tuple/16777216)&255, Math.floor(tuple/65536)&255,
+               Math.floor(tuple/256)&255, tuple&255);
+      tuple = 0; n = 0;
+    }
+  }
+  if (n > 0){
+    for (let i = n; i < 5; i++) tuple = tuple * 85 + 84;
+    const b = [Math.floor(tuple/16777216)&255, Math.floor(tuple/65536)&255,
+               Math.floor(tuple/256)&255, tuple&255];
+    for (let i = 0; i < n - 1; i++) out.push(b[i]);
+  }
+  return new Uint8Array(out);
+}
+async function inflate(u8){
+  // PDF 的 Flate 串流後面常有補齊用的多餘位元組，瀏覽器的解壓縮器會為此報錯，
+  // 所以這裡自己收 chunk，錯誤發生時保留已經解出來的內容。
+  const rd = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const chunks = []; let total = 0;
+  try{
+    for(;;){
+      const { done, value } = await rd.read();
+      if (done) break;
+      chunks.push(value); total += value.length;
+    }
+  }catch{ /* 尾端雜訊，忽略 */ }
+  const out = new Uint8Array(total); let p = 0;
+  for (const c of chunks){ out.set(c, p); p += c.length; }
+  return out;
+}
+
+async function pdfObjects(bytes){
+  const s = latin1(bytes), objs = new Map();
+  const re = /(\d+)\s+0\s+obj([\s\S]*?)endobj/g;
+  let m;
+  while ((m = re.exec(s))){
+    const body = m[2], bodyStart = m.index + m[0].length - body.length - 6;
+    objs.set(+m[1], { body, bodyStart });
+  }
+  return { s, objs };
+}
+async function pdfStream(bytes, o){
+  if (!o) return null;
+  const i = o.body.indexOf('stream');
+  if (i < 0) return null;
+  const head = o.body.slice(0, i);
+  let start = o.bodyStart + i + 6;
+  if (bytes[start] === 13) start++;
+  if (bytes[start] === 10) start++;
+  const j = o.body.lastIndexOf('endstream');
+  let raw = bytes.subarray(start, j >= 0 ? o.bodyStart + j : bytes.length);
+  try{
+    if (/ASCII85Decode/.test(head)) raw = a85decode(raw);
+    if (/FlateDecode/.test(head))   raw = await inflate(raw);
+  }catch{ return null; }
+  return raw;
+}
+
+function parseCMap(txt){
+  const map = new Map();
+  for (const blk of txt.match(/beginbfchar[\s\S]*?endbfchar/g) || [])
+    for (const mm of blk.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g))
+      map.set(parseInt(mm[1],16), utf16be(mm[2]));
+  for (const blk of txt.match(/beginbfrange[\s\S]*?endbfrange/g) || [])
+    for (const mm of blk.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)){
+      const a = parseInt(mm[1],16), b = parseInt(mm[2],16), base = parseInt(mm[3],16);
+      for (let k = a; k <= Math.min(b, a + 65535); k++) map.set(k, String.fromCharCode(base + k - a));
+    }
+  return map;
+}
+function utf16be(hex){
+  if (hex.length % 2) hex = '0' + hex;
+  let out = '';
+  for (let i = 0; i + 4 <= hex.length; i += 4) out += String.fromCharCode(parseInt(hex.slice(i,i+4),16));
+  if (hex.length === 2) out = String.fromCharCode(parseInt(hex,16));
+  return out;
+}
+
+const N_ = '[-+]?[\\d.]+';
+const TOK = new RegExp(
+    '<([0-9A-Fa-f\\s]*)>\\s*Tj'
+  + '|\\[([\\s\\S]*?)\\]\\s*TJ'
+  + `|(${N_})\\s+(${N_})\\s+(TD|Td)`
+  + `|${N_}\\s+${N_}\\s+${N_}\\s+${N_}\\s+(${N_})\\s+(${N_})\\s+Tm`
+  + `|/\\w+\\s+(${N_})\\s+Tf`
+  + '|(BT|ET|T\\*)', 'g');
+
+function decodeHex(h, cmap){
+  const s = h.replace(/\s/g,'');
+  let out = '';
+  for (let i = 0; i + 4 <= s.length; i += 4) out += cmap.get(parseInt(s.slice(i,i+4),16)) ?? '';
+  return out;
+}
+
+function pageItems(content, cmap, pageH, pageNo){
+  const items = [];
+  let x = 0, y = 0, lx = 0, ly = 0, size = 12, cur = null;
+  const flush = () => { if (cur && cur.text.trim()) items.push(cur); cur = null; };
+  const push = t => {
+    if (!t) return;
+    if (cur) cur.text += t;
+    else cur = { page: pageNo, x, y: pageH - y, size, text: t };
+  };
+  let m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(content))){
+    if (m[1] !== undefined) push(decodeHex(m[1], cmap));
+    else if (m[2] !== undefined)
+      push([...m[2].matchAll(/<([0-9A-Fa-f\s]*)>/g)].map(p => decodeHex(p[1], cmap)).join(''));
+    else if (m[5]){ flush(); lx += +m[3]; ly += +m[4]; x = lx; y = ly; }
+    else if (m[6] !== undefined){ flush(); lx = +m[6]; ly = +m[7]; x = lx; y = ly; }
+    else if (m[8] !== undefined) size = +m[8];
+    else if (m[9]){ flush(); if (m[9] !== 'T*'){ lx = ly = x = y = 0; } }
+  }
+  flush();
+  return items;
+}
+
+async function readPdfText(bytes){
+  const { objs } = await pdfObjects(bytes);
+  const cmap = new Map();
+  for (const o of objs.values()){
+    const r = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(o.body);
+    if (!r) continue;
+    const st = await pdfStream(bytes, objs.get(+r[1]));
+    if (st) for (const [k,v] of parseCMap(latin1(st))) cmap.set(k,v);
+  }
+  let kids = [];
+  for (const o of objs.values()){
+    if (!/\/Type\s*\/Pages/.test(o.body)) continue;
+    const k = /\/Kids\s*\[([\s\S]*?)\]/.exec(o.body);
+    if (k){ kids = [...k[1].matchAll(/(\d+)\s+0\s+R/g)].map(x => +x[1]); break; }
+  }
+  if (!kids.length) kids = [...objs.keys()].filter(n => /\/Contents/.test(objs.get(n).body));
+
+  const items = [], pages = [];
+  for (let i = 0; i < kids.length; i++){
+    const o = objs.get(kids[i]); if (!o) continue;
+    const mb = new RegExp(`/MediaBox\\s*\\[\\s*${N_}\\s+${N_}\\s+(${N_})\\s+(${N_})`).exec(o.body);
+    const w = mb ? +mb[1] : 612, h = mb ? +mb[2] : 792;
+    pages.push([w, h]);
+    let content = '';
+    for (const c of o.body.matchAll(/\/Contents\s+(\d+)\s+0\s+R/g)){
+      const st = await pdfStream(bytes, objs.get(+c[1]));
+      if (st) content += latin1(st) + '\n';
+    }
+    if (content) items.push(...pageItems(content, cmap, h, i));
+  }
+  return { items, pages };
+}
+
+/* ── 依欄位 x 位置還原成資料列 ── */
+const PDF_COLS = {
+  '項次': [0.000, 0.030], '編號': [0.030, 0.100], '單位': [0.100, 0.145],
+  '名稱': [0.145, 0.230], '規格': [0.230, 0.400], '序號': [0.400, 0.600],
+  '日期': [0.600, 0.700], '位置': [0.700, 0.850],
+};
+const BODY_TOP = 0.17, BODY_BOTTOM = 0.90;      // 只取表格主體，濾掉頁首頁尾
+const ASSET_NO = /^[0-9A-Z][0-9A-Z]{6,15}$/;
+
+function colOf(x, w){
+  const f = x / w;
+  for (const [name, [a,b]] of Object.entries(PDF_COLS)) if (f >= a && f < b) return name;
+  return null;
+}
+
+function rowsFromPdf({ items, pages }){
+  const rows = [];
+  pages.forEach(([w,h], pg) => {
+    const page = items.filter(i => i.page === pg && i.y/h >= BODY_TOP && i.y/h <= BODY_BOTTOM)
+                      .sort((a,b) => a.y - b.y || a.x - b.x);
+    const anchors = page.filter(i => colOf(i.x,w) === '編號' && ASSET_NO.test(i.text.trim()))
+                        .map(i => ({ y:i.y, no:i.text.trim(), cells:{} }));
+    if (!anchors.length) return;
+    for (const i of page){
+      const c = colOf(i.x, w);
+      if (!c || c === '項次' || c === '編號') continue;
+      let owner = null;
+      for (const a of anchors){ if (i.y >= a.y - i.size*0.6) owner = a; else break; }
+      if (owner) (owner.cells[c] ||= []).push([i.y, i.text.trim()]);
+    }
+    for (const a of anchors){
+      const join = k => (a.cells[k] || []).sort((p,q) => p[0]-q[0]).map(p => p[1]).join('');
+      rows.push({ '設備名稱': join('名稱'), '數量': '1', '設備編號': a.no,
+                  '放置位置': join('位置') });
+    }
+  });
+  return rows;
+}
+
+/* ===== assets/js/photos.js ===== */
+/* ============================================================================
+ * photos.js — 佐證照片的匯入、壓縮與自動配對
+ * ----------------------------------------------------------------------------
+ * 提供：wireDrop / addPhotos / makePhoto / dropPhoto / requestPhotosFor / addPhotosToAsset / rematchAll
+ * 依賴：core.js
+ * ==========================================================================*/
+
+/** 讓一個區塊同時支援「點擊選檔」與「拖放」，選到的檔案交給 cb。 */
+function wireDrop(zone, input, cb){
+  zone.onclick = () => input.click();
+  input.onchange = () => { cb([...input.files]); input.value = ''; };
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('hot'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('hot'));
+  zone.addEventListener('drop', async e => {
+    e.preventDefault(); zone.classList.remove('hot');
+    cb(await filesFromDrop(e.dataTransfer));
+  });
+}
+/** 從拖放事件取出所有檔案，資料夾會遞迴展開（拖整個照片資料夾就靠這個）。 */
+async function filesFromDrop(dt){
+  const items = [...(dt.items || [])];
+  const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  const walk = async entry => {
+    if (entry.isFile) out.push(await new Promise(r => entry.file(r)));
+    else if (entry.isDirectory){
+      const rd = entry.createReader();
+      for(;;){
+        const batch = await new Promise(r => rd.readEntries(r));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e);
+      }
+    }
+  };
+  for (const e of entries) await walk(e);
+  return out;
+}
+
+/** 壓縮照片：等比例縮到長邊上限並轉成 JPEG。
+ *  同時會依 EXIF 轉正，手機直拍的照片才不會躺著。 */
+async function shrink(file){
+  const maxPx = Math.max(400, +$('#optMaxPx').value || 1600);
+  const q = Math.min(0.95, Math.max(0.3, +$('#optQuality').value || 0.75));
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const cv = new OffscreenCanvas(w, h);
+  cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const blob = await cv.convertToBlob({ type: 'image/jpeg', quality: q });
+  return { blob, w, h };
+}
+/** 不壓縮時仍需要知道原始像素尺寸（排版要算長寬比）。 */
+async function rawSize(file){
+  const bmp = await createImageBitmap(file);
+  const r = { w: bmp.width, h: bmp.height }; bmp.close(); return r;
+}
+
+/** 匯入一批照片：壓縮後放進未配對區，接著跑一次自動配對。 */
+async function addPhotos(files){
+  files = files.filter(f => /^image\//.test(f.type) || /\.(jpe?g|png)$/i.test(f.name));
+  if (!files.length) return;
+  const bar = $('#photoBar'); bar.style.display = 'block';
+  const compress = $('#optCompress').checked;
+  let done = 0;
+  for (const f of files.sort((a,b) => a.name.localeCompare(b.name, 'zh-Hant', {numeric:true}))){
+    const p = await makePhoto(f, compress);
+    if (p) state.pool.push(p);
+    done++; bar.firstElementChild.style.width = (done / files.length * 100) + '%';
+    if (done % 4 === 0) await new Promise(r => setTimeout(r));
+  }
+  rematchAll();
+  bar.style.display = 'none'; bar.firstElementChild.style.width = '0';
+  render();
+}
+
+/** File → 內部使用的 photo 物件；讀不了的檔案回傳 null。 */
+async function makePhoto(f, compress = $('#optCompress').checked){
+  let blob = f, dim;
+  try{
+    if (compress){ const r = await shrink(f); blob = r.blob; dim = r; }
+    else dim = await rawSize(f);
+  }catch{ return null; }
+  return { name: f.name, blob, w: dim.w, h: dim.h,
+           url: URL.createObjectURL(blob), mtime: f.lastModified };
+}
+/** 丟棄一張照片並釋放它佔用的記憶體。 */
+function dropPhoto(p){ if (p && p.url) URL.revokeObjectURL(p.url); }
+
+/* ── 直接補照片給某一項資產（表格裡空格的「＋」）────────────────────────
+   render.js 呼叫 requestPhotosFor(i) 打開檔案選取，
+   app.js 在使用者選完檔案後呼叫 addPhotosToAsset()。               */
+
+let pickFor = -1;                     // 記住「＋」是按在哪一列
+
+/** 打開檔案選取視窗，選完的照片會加到第 i 項資產。 */
+function requestPhotosFor(i){
+  pickFor = i;
+  $('#filePick').click();
+}
+
+/** 把使用者選的檔案加到先前記住的那一項資產（超過上限只取得下的名額）。 */
+async function addPhotosToAsset(files){
+  const a = state.assets[pickFor];
+  if (!a || !files.length) return;
+  const room = MAX_PHOTOS - a.photos.length;
+  if (room <= 0) return alert(`一項最多 ${MAX_PHOTOS} 張照片，請先移除一張。`);
+  if (files.length > room) alert(`一項最多 ${MAX_PHOTOS} 張，只會加入前 ${room} 張。`);
+  for (const f of files.slice(0, room)){
+    const p = await makePhoto(f);
+    if (p){ p.pinned = true; a.photos.push(p); }   // pinned：不會被自動配對搬走
+  }
+  render();
+}
+
+/**
+ * 重新配對所有照片。配對依據是「照片檔名含有該項的設備編號」。
+ *
+ * 會刻意保留使用者的手動決定：
+ *   pinned   的照片留在原位，不會被搬走
+ *   detached 的照片留在未配對區，不會被自動配回去
+ */
+function rematchAll(){
+  // 收回「自動配對」的照片重新分配，讓新匯入的清單也能吃到舊照片。
+  // 手動指派過的（pinned）留在原位不動，手動移除過的（detached）不再自動配回去。
+  for (const a of state.assets){
+    const keep = a.photos.filter(p => p.pinned);
+    state.pool.push(...a.photos.filter(p => !p.pinned));
+    a.photos = keep;
+  }
+  const uniq = new Map();
+  for (const p of state.pool) uniq.set(p.url, p);
+  state.pool = [...uniq.values()];
+
+  const byNo = state.assets.filter(a => key(a['設備編號'])).map(a => [key(a['設備編號']), a])
+                 .sort((x,y) => y[0].length - x[0].length);   // 長編號優先，避免短號誤吃
+  const left = [];
+  for (const p of state.pool){
+    if (p.detached){ left.push(p); continue; }
+    const k = key(p.name);
+    const hit = byNo.find(([no]) => k.includes(no));
+    // 額滿的資產不再吃照片，多的留在未配對區讓人工決定
+    if (hit && hit[1].photos.length < MAX_PHOTOS) hit[1].photos.push(p);
+    else left.push(p);
+  }
+  state.pool = left;
+  for (const a of state.assets){
+    a.photos.sort((x,y) => x.name.localeCompare(y.name, 'zh-Hant', {numeric:true}));
+    if ($('#optDate').checked && a.photos.length)
+      a['盤點日期'] = rocToday(new Date(a.photos[0].mtime));
+  }
+}
+
+/* ===== assets/js/export-docx.js ===== */
+/* ============================================================================
+ * export-docx.js — 產生 Word (.docx)
+ * ----------------------------------------------------------------------------
+ * 提供：buildDocx(assets, onProgress) -> Blob
+ * 依賴：core.js
+ * ==========================================================================*/
+
+const CRC = (() => { const t = new Uint32Array(256);
+  for (let i=0;i<256;i++){ let c=i; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[i]=c>>>0; }
+  return t; })();
+/** ZIP 檔案項目所需的 CRC-32 檢查碼。 */
+function crc32(u8){ let c = 0xFFFFFFFF;
+  for (let i=0;i<u8.length;i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0; }
+/** raw deflate（ZIP 的壓縮方式 8）。瀏覽器不支援時回傳 null，改用不壓縮存放。 */
+async function deflateRaw(u8){
+  if (typeof CompressionStream === 'undefined') return null;
+  const s = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+/**
+ * 組出一個 zip 檔（.docx 就是 zip）。
+ * @param entries [{ name, data:Uint8Array, store:bool }]，store=true 表示不壓縮（照片用）
+ */
+async function makeZip(entries){
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const e of entries){
+    const name = enc.encode(e.name);
+    const crc = crc32(e.data);
+    let body = e.data, method = 0;
+    if (!e.store){ const z = await deflateRaw(e.data); if (z && z.length < e.data.length){ body = z; method = 8; } }
+    const lh = new Uint8Array(30 + name.length), dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, method, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0x2821, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, body.length, true);
+    dv.setUint32(22, e.data.length, true); dv.setUint16(26, name.length, true);
+    lh.set(name, 30);
+    parts.push(lh, body);
+    const ch = new Uint8Array(46 + name.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, method, true);
+    cv.setUint16(12, 0, true); cv.setUint16(14, 0x2821, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, body.length, true);
+    cv.setUint32(24, e.data.length, true); cv.setUint16(28, name.length, true);
+    cv.setUint32(42, offset, true); ch.set(name, 46);
+    central.push(ch);
+    offset += lh.length + body.length;
+  }
+  const cdSize = central.reduce((s,c) => s + c.length, 0);
+  const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true); ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, eocd],
+    { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
+
+/* ══════════════ docx 產生 ══════════════ */
+const FONT = '標楷體', MAX_W = 5263515, MAX_H = 2961005;
+const rpr = sz => `<w:rPr><w:rFonts w:ascii="${FONT}" w:eastAsia="${FONT}" w:hAnsi="${FONT}" w:hint="eastAsia"/>`
+  + (sz ? `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>` : '') + '</w:rPr>';
+const para = (txt, {align='left', sz=null, brk=false} = {}) =>
+  `<w:p><w:pPr>${brk?'<w:pageBreakBefore/>':''}${align!=='left'?`<w:jc w:val="${align}"/>`:''}${rpr(sz)}</w:pPr>`
+  + (txt ? `<w:r>${rpr(sz)}<w:t xml:space="preserve">${esc(txt)}</w:t></w:r>` : '') + '</w:p>';
+const cell = (w, inner, span=1) =>
+  `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span>1?`<w:gridSpan w:val="${span}"/>`:''}`
+  + `<w:vAlign w:val="center"/></w:tcPr>${inner}</w:tc>`;
+const PHOTO_ROW_MIN = 3600;   // 照片列最小高度（twips）：沒照片時仍留出可黏貼／手寫的空間
+const trow = (cells, h, rule='exact') =>
+  `<w:tr><w:trPr><w:cantSplit/>${h?`<w:trHeight w:hRule="${rule}" w:val="${h}"/>`:''}</w:trPr>${cells}</w:tr>`;
+const picPara = (rid, cx, cy, id) =>
+  `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>`
+  + `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>`
+  + `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="Picture ${id}"/>`
+  + `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>`
+  + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">`
+  + `<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+  + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+  + `<pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}"/><pic:cNvPicPr/></pic:nvPicPr>`
+  + `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+  + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`
+  + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>`
+  + `</wp:inline></w:drawing></w:r></w:p>`;
+const TBL_PR = '<w:tblPr><w:tblW w:w="8505" w:type="dxa"/><w:tblInd w:w="-5" w:type="dxa"/><w:tblBorders>'
+  + ['top','left','bottom','right','insideH','insideV']
+      .map(e => `<w:${e} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join('')
+  + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0"'
+  + ' w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>'
+  + '<w:tblGrid><w:gridCol w:w="4252"/><w:gridCol w:w="2411"/><w:gridCol w:w="1842"/></w:tblGrid>';
+const SECT = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1797"'
+  + ' w:bottom="567" w:left="1797" w:header="851" w:footer="992" w:gutter="0"/>'
+  + '<w:cols w:space="425"/><w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr>';
+
+/** 產生單一項資產的標題段落與表格（.docx 的 XML）。 */
+function assetPage(a, pics, first, idBase){
+  const g = f => a[f] || '';
+  const rows = [
+    trow(cell(4252, para(`設備名稱：${g('設備名稱')}`)) + cell(4253, para(`數量：${g('數量')}`), 2), 567),
+    trow(cell(4252, para(`設備編號：${g('設備編號')}`)) + cell(2411, para(`保管人：${g('保管人')}`))
+       + cell(1842, para(`分機：${g('分機')}`)), 567),
+    trow(cell(4252, para(`放置位置：${g('放置位置')}`)) + cell(4253, para(`盤點日期：${g('盤點日期')}`), 2), 567),
+    trow(cell(8505, para('佐證照片：(必須能辨識設備資產編號、廠牌型號及全貌)'), 3), 567),
+    ...SLOTS.map(i => trow(cell(8505, pics[i]
+        ? picPara(pics[i].rid, pics[i].cx, pics[i].cy, idBase + i) : para(''), 3),
+        PHOTO_ROW_MIN, 'atLeast'))
+  ];
+  return para('資產自主盤點資料表', {align:'center', sz:32, brk:!first})
+       + '<w:tbl>' + TBL_PR + rows.join('') + '</w:tbl>';
+}
+
+/**
+ * 產生 Word (.docx)：每一項資產一頁，版面與原附件相同。
+ * .docx 本身就是一個 zip，內容用 WordprocessingML 手工組出來，不需要任何函式庫。
+ *
+ * @param assets     要產出的資產陣列
+ * @param onProgress 進度回呼，參數為 0~1
+ * @returns .docx 的 Blob
+ */
+async function buildDocx(assets, onProgress){
+  const enc = new TextEncoder();
+  const media = [], rels = [
+    '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+  ];
+  const body = [];
+  for (let i = 0; i < assets.length; i++){
+    const a = assets[i], pics = [];
+    for (const p of a.photos.slice(0, MAX_PHOTOS)){
+      const n = media.length + 1, name = `image${n}.jpg`;
+      media.push({ name, data: new Uint8Array(await p.blob.arrayBuffer()) });
+      rels.push(`<Relationship Id="rId${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${name}"/>`);
+      const s = Math.min(MAX_W / p.w, MAX_H / p.h);
+      pics.push({ rid:`rId${n}`, cx: Math.round(p.w*s), cy: Math.round(p.h*s) });
+    }
+    body.push(assetPage(a, pics, i === 0, 1 + i*2));
+    if (onProgress) onProgress((i+1) / assets.length * 0.7);
+    if (i % 5 === 0) await new Promise(r => setTimeout(r));
+  }
+  const document =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+    + ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    + ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'
+    + body.join('') + SECT + '</w:body></w:document>';
+
+  const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Default Extension="jpg" ContentType="image/jpeg"/>'
+    + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>';
+  const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rIdDoc" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  const docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + rels.join('') + '</Relationships>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    + '<w:docDefaults><w:rPrDefault><w:rPr>'
+    + `<w:rFonts w:ascii="${FONT}" w:eastAsia="${FONT}" w:hAnsi="${FONT}"/>`
+    + '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>'
+    + '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+    + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
+
+  const entries = [
+    { name:'[Content_Types].xml', data: enc.encode(ct) },
+    { name:'_rels/.rels', data: enc.encode(rootRels) },
+    { name:'word/document.xml', data: enc.encode(document) },
+    { name:'word/styles.xml', data: enc.encode(styles) },
+    { name:'word/_rels/document.xml.rels', data: enc.encode(docRels) },
+    ...media.map(m => ({ name:`word/media/${m.name}`, data: m.data, store: true }))
+  ];
+  if (onProgress) onProgress(0.85);
+  return makeZip(entries);
+}
+
+/* ===== assets/js/export-pdf.js ===== */
+/* ============================================================================
+ * export-pdf.js — 產生 PDF
+ * ----------------------------------------------------------------------------
+ * 提供：buildPdf(assets, onProgress) -> Blob / drawChrome() / pageLayout()
+ * 依賴：core.js
+ * ==========================================================================*/
+
+let PDF_DPI = 200;   // 文字/表格線的點陣解析度，由「文字解析度」下拉選單控制
+const PG = { W:595.276, H:841.89, MT:56.7 };            // A4，單位 pt（1pt = 20 twips）
+const TBL = { X:89.6, W:425.25, COL:[212.6, 120.55, 92.1] };
+const ROW_H = 28.35, TITLE_H = 26, CELL_PAD = 5.4, FS = 12, TITLE_FS = 16;
+const PH_MAX_W = 414.3, PH_MAX_H = 233.1, PH_MIN_H = 180;
+
+/** 算出這一頁的照片顯示尺寸與兩個照片列的高度（單位 pt）。 */
+function pageLayout(a){
+  const pics = a.photos.slice(0, MAX_PHOTOS).map(p => {
+    const s = Math.min(PH_MAX_W / p.w, PH_MAX_H / p.h);
+    return { src:p, w:p.w*s, h:p.h*s };
+  });
+  const phH = SLOTS.map(i => Math.max(PH_MIN_H, pics[i] ? pics[i].h + 4 : 0));
+  return { pics, phH, top: PG.MT + TITLE_H };
+}
+
+/** 文字太長就逐步縮小字級直到塞得下（最小 8px），避免撐破欄位。 */
+function fitText(ctx, text, maxW, size){
+  let s = size;
+  ctx.font = `${s}px "標楷體","DFKai-SB",serif`;
+  while (ctx.measureText(text).width > maxW && s > 8){
+    s -= 0.5;
+    ctx.font = `${s}px "標楷體","DFKai-SB",serif`;
+  }
+  return text;
+}
+
+/**
+ * 把一頁的標題、表格線、欄位文字畫到指定的 2D context 上（照片不畫）。
+ * 產出 PDF 和畫面預覽共用同一份程式，所以預覽看到的就是實際會印出來的版面。
+ *
+ * @param ctx  2D 繪圖 context
+ * @param a    這一項資產
+ * @param S    縮放倍率（1 = 72dpi，也就是 PDF 的 pt）
+ */
+function drawChrome(ctx, a, S){
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, PG.W * S, PG.H * S);
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  ctx.lineWidth = Math.max(1, 0.5 * S);
+  ctx.textBaseline = 'middle';
+
+  const L = pageLayout(a);
+  const tw = TBL.W * S;
+
+  // 標題
+  ctx.textAlign = 'center';
+  fitText(ctx, '資產自主盤點資料表', tw, TITLE_FS * S);
+  ctx.fillText('資產自主盤點資料表', (PG.W / 2) * S, (PG.MT + TITLE_H * 0.55) * S);
+  ctx.textAlign = 'left';
+
+  // 各列的頂端 y（pt）
+  const ys = [L.top, L.top + ROW_H, L.top + ROW_H*2, L.top + ROW_H*3, L.top + ROW_H*4];
+  const yPh1 = ys[4] + L.phH[0], yEnd = yPh1 + L.phH[1];
+
+  const line = (ax, ay, bx, by) => {
+    ctx.beginPath(); ctx.moveTo(ax*S, ay*S); ctx.lineTo(bx*S, by*S); ctx.stroke();
+  };
+  // 橫線
+  for (const y of [...ys, yPh1, yEnd]) line(TBL.X, y, TBL.X + TBL.W, y);
+  // 外框直線
+  line(TBL.X, ys[0], TBL.X, yEnd);
+  line(TBL.X + TBL.W, ys[0], TBL.X + TBL.W, yEnd);
+  // 內部直線
+  line(TBL.X + TBL.COL[0], ys[0], TBL.X + TBL.COL[0], ys[3]);          // 第 1~3 列
+  line(TBL.X + TBL.COL[0] + TBL.COL[1], ys[1], TBL.X + TBL.COL[0] + TBL.COL[1], ys[2]); // 第 2 列
+
+  const g = f => a[f] || '';
+  const put = (text, cx, cw, ri) => {
+    const maxW = (cw - CELL_PAD * 2) * S;
+    fitText(ctx, text, maxW, FS * S);
+    ctx.fillText(text, (cx + CELL_PAD) * S, (ys[ri] + ROW_H / 2) * S);
+  };
+  put(`設備名稱：${g('設備名稱')}`, TBL.X, TBL.COL[0], 0);
+  put(`數量：${g('數量')}`, TBL.X + TBL.COL[0], TBL.COL[1] + TBL.COL[2], 0);
+  put(`設備編號：${g('設備編號')}`, TBL.X, TBL.COL[0], 1);
+  put(`保管人：${g('保管人')}`, TBL.X + TBL.COL[0], TBL.COL[1], 1);
+  put(`分機：${g('分機')}`, TBL.X + TBL.COL[0] + TBL.COL[1], TBL.COL[2], 1);
+  put(`放置位置：${g('放置位置')}`, TBL.X, TBL.COL[0], 2);
+  put(`盤點日期：${g('盤點日期')}`, TBL.X + TBL.COL[0], TBL.COL[1] + TBL.COL[2], 2);
+  put('佐證照片：(必須能辨識設備資產編號、廠牌型號及全貌)', TBL.X, TBL.W, 3);
+}
+
+/** 把一頁的文字層畫成灰階點陣，供嵌進 PDF 用。回傳 {w, h, gray}。
+ *  文字與線條都是黑白的，用 DeviceGray 就夠，體積只有 RGB 的三分之一。 */
+function renderChrome(a, dpi){
+  const S = (dpi || PDF_DPI) / 72;
+  const W = Math.round(PG.W * S), H = Math.round(PG.H * S);
+  const cv = new OffscreenCanvas(W, H);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  drawChrome(ctx, a, S);
+
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const gray = new Uint8Array(W * H);
+  for (let i = 0, j = 0; j < gray.length; i += 4, j++)
+    gray[j] = (px[i] * 77 + px[i+1] * 151 + px[i+2] * 28) >> 8;   // BT.601 亮度
+  return { w: W, h: H, gray };
+}
+
+/** 直接讀 JPEG 檔頭取得寬高、色彩通道數與是否為 progressive。 */
+function jpegMeta(u8){
+  let i = 2;
+  while (i < u8.length - 9){
+    if (u8[i] !== 0xFF){ i++; continue; }
+    const m = u8[i+1];
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)){ i += 2; continue; }
+    const len = (u8[i+2] << 8) | u8[i+3];
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC)
+      return { h:(u8[i+5] << 8) | u8[i+6], w:(u8[i+7] << 8) | u8[i+8],
+               comps:u8[i+9], progressive:(m === 0xC2 || m === 0xC6 || m === 0xCA) };
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** PDF 的 DCTDecode 只吃 baseline 的灰階/RGB JPEG，其他一律重新編碼 */
+async function pdfJpeg(blob){
+  let u8 = new Uint8Array(await blob.arrayBuffer());
+  let meta = jpegMeta(u8);
+  if (!meta || meta.progressive || (meta.comps !== 1 && meta.comps !== 3)){
+    const bmp = await createImageBitmap(blob);
+    const cv = new OffscreenCanvas(bmp.width, bmp.height);
+    cv.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+    const re = await cv.convertToBlob({ type:'image/jpeg', quality:0.85 });
+    u8 = new Uint8Array(await re.arrayBuffer());
+    meta = jpegMeta(u8);
+  }
+  return { data:u8, ...meta };
+}
+
+/** zlib 壓縮（PDF 的 /FlateDecode 就是這個格式）。 */
+async function zlib(u8){
+  const s = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+/** PDF 數值：小數點後最多兩位，避免檔案被無意義的長浮點數撐大。 */
+const N = n => (Math.round(n * 100) / 100).toString();
+
+/**
+ * 產生 PDF：每一項資產一頁 A4。
+ *
+ * 版面組成方式（不內嵌中文字型，檔案才不會多出十幾 MB）：
+ *   1. 標題、表格線、欄位文字 → 用 canvas 畫成灰階點陣，以 FlateDecode 嵌入
+ *   2. 佐證照片 → 原始 JPEG 位元組直接嵌入（DCTDecode），不重壓、不失真
+ *
+ * @param assets     要產出的資產陣列
+ * @param onProgress 進度回呼，參數為 0~1
+ * @returns PDF 的 Blob
+ */
+async function buildPdf(assets, onProgress){
+  const enc = new TextEncoder();
+  const objs = [null];                       // objs[id] = [Uint8Array, ...]
+  const add = parts => { objs.push(parts); return objs.length - 1; };
+  add(null); add(null);                      // 1 = Catalog、2 = Pages（最後補）
+
+  const pageIds = [];
+  for (let i = 0; i < assets.length; i++){
+    const a = assets[i], L = pageLayout(a);
+
+    const ch = renderChrome(a);
+    const chId = add([
+      enc.encode(`<< /Type /XObject /Subtype /Image /Width ${ch.w} /Height ${ch.h}`
+        + ` /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length @ >>\nstream\n`),
+      await zlib(ch.gray),
+      enc.encode('\nendstream')
+    ]);
+
+    let ops = `q ${N(PG.W)} 0 0 ${N(PG.H)} 0 0 cm /Im0 Do Q\n`;
+    const res = [`/Im0 ${chId} 0 R`];
+    for (let k = 0; k < L.pics.length; k++){
+      const pic = L.pics[k];
+      const j = await pdfJpeg(pic.src.blob);
+      const id = add([
+        enc.encode(`<< /Type /XObject /Subtype /Image /Width ${j.w} /Height ${j.h}`
+          + ` /ColorSpace /${j.comps === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8`
+          + ` /Filter /DCTDecode /Length @ >>\nstream\n`),
+        j.data, enc.encode('\nendstream')
+      ]);
+      const cellTop = L.top + ROW_H * 4 + (k ? L.phH[0] : 0);
+      const x = TBL.X + (TBL.W - pic.w) / 2;
+      const yTop = cellTop + (L.phH[k] - pic.h) / 2;
+      ops += `q ${N(pic.w)} 0 0 ${N(pic.h)} ${N(x)} ${N(PG.H - yTop - pic.h)} cm /Im${k+1} Do Q\n`;
+      res.push(`/Im${k+1} ${id} 0 R`);
+    }
+
+    const body = enc.encode(ops);
+    const cId = add([enc.encode(`<< /Length ${body.length} >>\nstream\n`), body,
+                     enc.encode('\nendstream')]);
+    pageIds.push(add([enc.encode(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${N(PG.W)} ${N(PG.H)}]`
+      + ` /Resources << /XObject << ${res.join(' ')} >> >> /Contents ${cId} 0 R >>`)]));
+
+    if (onProgress) onProgress((i + 1) / assets.length * 0.95);
+    await new Promise(r => setTimeout(r));
+  }
+
+  objs[1] = [enc.encode('<< /Type /Catalog /Pages 2 0 R >>')];
+  objs[2] = [enc.encode(`<< /Type /Pages /Count ${pageIds.length}`
+    + ` /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] >>`)];
+
+  const out = []; let pos = 0;
+  const put = u8 => { out.push(u8); pos += u8.length; };
+  put(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,
+                      0x25,0xE2,0xE3,0xCF,0xD3,0x0A]));      // %PDF-1.4 + binary marker
+  const offs = [];
+  for (let id = 1; id < objs.length; id++){
+    offs[id] = pos;
+    put(enc.encode(`${id} 0 obj\n`));
+    const parts = objs[id];
+    // 串流物件的 /Length 先寫成 @，這裡用實際長度回填
+    if (parts.length === 3){
+      const head = new TextDecoder().decode(parts[0]).replace('/Length @', `/Length ${parts[1].length}`);
+      put(enc.encode(head)); put(parts[1]); put(parts[2]);
+    } else parts.forEach(put);
+    put(enc.encode('\nendobj\n'));
+    objs[id] = null;                                          // 盡早釋放記憶體
+  }
+  const xref = pos;
+  let t = `xref\n0 ${objs.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objs.length; id++)
+    t += String(offs[id]).padStart(10, '0') + ' 00000 n \n';
+  t += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  put(enc.encode(t));
+  if (onProgress) onProgress(1);
+  return new Blob(out, { type:'application/pdf' });
+}
+
+/* ===== assets/js/render.js ===== */
+/* ============================================================================
+ * render.js — 畫面渲染：資產表格、未配對照片區、單頁預覽
+ * ----------------------------------------------------------------------------
+ * 提供：render() / renderPool() / preview(asset) / bindTable()
+ * 依賴：core.js、photos.js、export-pdf.js（預覽用真實版面）
+ * ==========================================================================*/
+
+const PREVIEW_SCALE = 1.6;   // 預覽 canvas 的倍率（1 = 72dpi）
+
+/** 綁定資產表格的事件。表格只有 innerHTML 會被換掉，元素本身不會，
+ *  所以事件用委派的方式綁在 <table> 上，啟動時綁一次就好。 */
+function bindTable(){
+  const t = $('#tbl');
+
+  // 任一欄位輸入 → 直接寫回資料
+  t.oninput = e => {
+    const inp = e.target.closest('input[data-f]');
+    if (!inp) return;
+    state.assets[+inp.closest('tr').dataset.i][inp.dataset.f] = inp.value;
+  };
+
+  // 設備編號改動 → 重新配對照片（配對是拿編號去比對照片檔名）
+  t.onchange = e => { if (e.target.dataset.f === '設備編號') { rematchAll(); render(); } };
+
+  t.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const i = +b.closest('tr').dataset.i;
+    switch (b.dataset.act){
+      case 'del':                                   // 刪除整列，照片退回未配對區
+        for (const p of state.assets[i].photos){ p.pinned = false; state.pool.push(p); }
+        state.assets.splice(i, 1);
+        render();
+        break;
+      case 'prev':                                  // 預覽這一頁實際的版面
+        preview(state.assets[i]);
+        break;
+      case 'rmph': {                                // 移除單張照片
+        const p = state.assets[i].photos.splice(+b.dataset.k, 1)[0];
+        // detached：退回未配對區後不會被自動配對再抓回來，避免使用者的決定被覆蓋
+        if (p){ p.pinned = false; p.detached = true; state.pool.push(p); }
+        render();
+        break;
+      }
+      case 'addph':                                 // 空格的「＋」：直接補照片
+        requestPhotosFor(i);
+        break;
+    }
+  };
+}
+
+/** 重畫資產表格、統計數字與提醒訊息。資料一有變動就呼叫它。 */
+function render(){
+  const t = $('#tbl');
+  t.innerHTML = '<thead><tr><th>#</th>' + FIELDS.map(f => `<th>${f}</th>`).join('')
+    + '<th>照片</th><th>狀態</th><th></th></tr></thead><tbody>'
+    + state.assets.map((a,i) => {
+        const n = a.photos.length;
+        const st = n >= MAX_PHOTOS ? '<span class="badge ok">齊全</span>'
+                 : n === 1 ? '<span class="badge warn">只有1張</span>'
+                 : '<span class="badge no">缺照片</span>';
+        const th = SLOTS.map(k => a.photos[k]
+          ? `<span class="th"><img src="${a.photos[k].url}" title="${esc(a.photos[k].name)}">`
+            + `<button class="x" data-act="rmph" data-k="${k}" title="移除這張照片">×</button></span>`
+          : `<button class="slot" data-act="addph" title="加入照片">＋</button>`).join('');
+        return `<tr class="${n?'':'bad'}" data-i="${i}"><td>${i+1}</td>`
+          + FIELDS.map(f => `<td><input data-f="${f}" value="${esc(a[f])}"></td>`).join('')
+          + `<td><div class="thumbs">${th}</div></td><td>${st}</td>`
+          + `<td style="white-space:nowrap"><button data-act="prev">預覽</button>`
+          + `<button data-act="del" class="danger">刪</button></td></tr>`;
+      }).join('') + '</tbody>';
+
+  const ready = state.assets.filter(a => a.photos.length >= MAX_PHOTOS).length;
+  const some  = state.assets.filter(a => a.photos.length === 1).length;
+  const none  = state.assets.filter(a => !a.photos.length).length;
+  $('#stats').innerHTML =
+    `<span>資產 <b>${state.assets.length}</b> 項</span>`
+  + `<span>照片齊全 <b style="color:var(--ok)">${ready}</b></span>`
+  + `<span>只有1張 <b style="color:var(--warn)">${some}</b></span>`
+  + `<span>缺照片 <b style="color:var(--danger)">${none}</b></span>`
+  + `<span>未配對照片 <b>${state.pool.length}</b> 張</span>`;
+
+  const w = $('#warnbox');
+  const dup = new Map();
+  state.assets.forEach(a => { const k = key(a['設備編號']); if (k) dup.set(k,(dup.get(k)||0)+1); });
+  const dups = [...dup].filter(([,c]) => c > 1).map(([k]) => k);
+  const noNo = state.assets.filter(a => !key(a['設備編號'])).length;
+  const msgs = [];
+  if (dups.length) msgs.push(`設備編號重複：${dups.slice(0,8).join('、')}${dups.length>8?' …':''}（照片會同時配到重複項）`);
+  if (noNo) msgs.push(`有 ${noNo} 項沒有設備編號，無法自動配對照片。`);
+  w.style.display = msgs.length ? 'block' : 'none';
+  w.innerHTML = msgs.map(m => '⚠ ' + esc(m)).join('<br>');
+
+  renderPool();
+}
+
+function renderPool(){
+  const wrap = $('#poolWrap');
+  if (!state.pool.length){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<p class="hint"><b>未配對照片 ${state.pool.length} 張</b>
+    — 勾選後指派給某一項資產（一項最多 ${MAX_PHOTOS} 張），或直接刪掉不要的。</p>
+    <div class="row" style="margin:8px 0">
+      <select id="poolTarget" style="width:340px">${
+        state.assets.map((a,i) => `<option value="${i}">${esc(a['設備編號']||'(無編號)')} — ${esc(a['設備名稱'])}`
+          + ` (${a.photos.length}/${MAX_PHOTOS})</option>`).join('')
+      }</select>
+      <button id="poolAssign">把勾選的照片指派過去</button>
+      <button id="poolDel" class="danger">刪除勾選的</button>
+      <button id="poolClear" class="danger">全部清除</button>
+    </div>
+    <div class="pool">${state.pool.map((p,i) =>
+      `<figure><label><input type="checkbox" data-pi="${i}" style="width:auto">
+        <img src="${p.url}"></label><figcaption title="${esc(p.name)}">${esc(p.name)}</figcaption>
+        <button class="del" data-pdel="${i}">刪除</button></figure>`).join('')}</div>`;
+
+  const checked = () => [...wrap.querySelectorAll('input[data-pi]:checked')].map(c => +c.dataset.pi);
+  const removeAt = idx => idx.slice().sort((a,b) => b-a)
+        .forEach(i => { dropPhoto(state.pool[i]); state.pool.splice(i,1); });
+
+  $('#poolAssign').onclick = () => {
+    const t = state.assets[+$('#poolTarget').value];
+    if (!t) return;
+    const picked = checked().sort((a,b) => a-b);
+    if (!picked.length) return alert('請先勾選要指派的照片。');
+    const room = MAX_PHOTOS - t.photos.length;
+    if (room <= 0)
+      return alert(`「${t['設備編號'] || t['設備名稱']}」已經有 ${MAX_PHOTOS} 張照片了。\n`
+                 + '請先在下方表格按照片上的 × 移除一張，再指派。');
+    const take = picked.slice(0, room);
+    if (picked.length > room)
+      alert(`一項最多 ${MAX_PHOTOS} 張照片，這次只指派前 ${room} 張，其餘留在未配對區。`);
+    for (const i of take){ const p = state.pool[i]; p.pinned = true; p.detached = false; t.photos.push(p); }
+    take.slice().sort((a,b) => b-a).forEach(i => state.pool.splice(i,1));
+    t.photos.sort((x,y) => x.name.localeCompare(y.name,'zh-Hant',{numeric:true}));
+    render();
+  };
+  $('#poolDel').onclick = () => {
+    const picked = checked();
+    if (!picked.length) return alert('請先勾選要刪除的照片。');
+    if (!confirm(`確定刪除勾選的 ${picked.length} 張照片？`)) return;
+    removeAt(picked); render();
+  };
+  $('#poolClear').onclick = () => {
+    if (!confirm(`確定清除全部 ${state.pool.length} 張未配對照片？`)) return;
+    state.pool.forEach(dropPhoto); state.pool = []; render();
+  };
+  wrap.querySelector('.pool').onclick = e => {
+    const b = e.target.closest('button[data-pdel]');
+    if (!b) return;
+    removeAt([+b.dataset.pdel]); render();
+  };
+}
+
+/**
+ * 預覽單一項的成品。直接用產出 PDF 的那份繪圖程式（drawChrome）畫在 canvas 上，
+ * 再把照片疊到對應的位置，所以看到的就是實際會印出來的樣子。
+ */
+async function preview(a){
+  $('#dlgTitle').textContent = '預覽 — ' + (a['設備名稱'] || a['設備編號'] || '');
+
+  const S = PREVIEW_SCALE;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(PG.W * S);
+  cv.height = Math.round(PG.H * S);
+  cv.style.cssText = 'width:100%;max-width:640px;display:block;margin:0 auto;'
+                   + 'border:1px solid var(--line);border-radius:4px';
+  const ctx = cv.getContext('2d');
+  drawChrome(ctx, a, S);
+
+  // 照片畫在與 PDF 相同的矩形位置
+  const L = pageLayout(a);
+  for (let k = 0; k < L.pics.length; k++){
+    const pic = L.pics[k];
+    const cellTop = L.top + ROW_H * 4 + (k ? L.phH[0] : 0);
+    const x = TBL.X + (TBL.W - pic.w) / 2;
+    const y = cellTop + (L.phH[k] - pic.h) / 2;
+    try{
+      const bmp = await createImageBitmap(pic.src.blob);
+      ctx.drawImage(bmp, x * S, y * S, pic.w * S, pic.h * S);
+      bmp.close();
+    }catch{ /* 照片壞掉就留白，不影響其他內容 */ }
+  }
+
+  $('#dlgBody').replaceChildren(cv);
+  $('#dlg').showModal();
+}
+
+/* ===== assets/js/app.js ===== */
+/* ============================================================================
+ * app.js — 流程串接與事件綁定（最後載入）
+ * ----------------------------------------------------------------------------
+ * 提供：handleSheetFile / generate / download，以及所有 DOM 事件綁定與啟動
+ * 依賴：以上全部
+ * ==========================================================================*/
+
+/* --- 清單匯入 ------------------------------------------------------------ */
+
+/**
+ * 匯入資產清單。支援兩種檔案：
+ *   .pdf  財產系統匯出的「固定資產盤點表」，讀文字層（pdf-reader.js）
+ *   .csv  本工具「下載目前清單 CSV」存下來的檔案
+ * 會套用畫面上填的保管人／分機，並略過設備編號重複的項目。
+ */
+async function handleSheetFile(f){
+  const bar = $('#impBar'), msg = $('#impMsg');
+  msg.innerHTML = '';
+  try{
+    let rows;
+    if (/\.pdf$/i.test(f.name)){
+      bar.style.display = 'block'; bar.firstElementChild.style.width = '35%';
+      const res = await readPdfText(new Uint8Array(await f.arrayBuffer()));
+      bar.firstElementChild.style.width = '80%';
+      if (res.items.length < 10){
+        msg.innerHTML = '<div class="warnbox">⚠ 這份 PDF 讀不到文字（應該是掃描件）。'
+          + '請回財產系統重新匯出一份 PDF，或改用「手動新增」。</div>';
+        return;
+      }
+      rows = rowsFromPdf(res);
+    } else {
+      let t = await f.text();
+      if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      const raw = parseDelimited(t, t.includes('\t') ? '\t' : ',');
+      const head = raw[0].map(mapHeader);
+      rows = raw.slice(1).map(r => {
+        const o = {}; head.forEach((k,i) => { if (k) o[k] = String(r[i] ?? '').trim(); });
+        return o;
+      });
+    }
+    if (!rows.length){
+      msg.innerHTML = '<div class="warnbox">⚠ 沒有讀到任何資料列。</div>';
+      return;
+    }
+    const keeper = $('#impKeeper').value.trim(), ext = $('#impExt').value.trim();
+    const have = new Set(state.assets.map(a => key(a['設備編號'])));
+    let added = 0, dup = 0;
+    for (const r of rows){
+      const k = key(r['設備編號']);
+      if (k && have.has(k)){ dup++; continue; }
+      if (k) have.add(k);
+      state.assets.push(blankAsset({ ...r, '保管人': keeper || r['保管人'] || '',
+                                     '分機': ext || r['分機'] || '' }));
+      added++;
+    }
+    rematchAll(); render();
+    msg.innerHTML = `<div class="warnbox" style="background:#e3f5e8;border-color:#b7e0c3;color:#137333">`
+      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}。`
+      + `接著到步驟 2 加照片。</div>`;
+  }catch(e){
+    msg.innerHTML = `<div class="warnbox">⚠ 讀取失敗：${esc(e.message)}</div>`;
+  }finally{
+    setTimeout(() => { bar.style.display='none'; bar.firstElementChild.style.width='0'; }, 600);
+  }
+}
+
+/* --- 產出 ---------------------------------------------------------------- */
+
+/** 把 Blob 存成檔案（觸發瀏覽器下載）。 */
+function download(blob, name){
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);   // 給下載一點時間再回收
+}
+
+const GEN_BTNS   = '#btnPdf,#btnPdfReady,#btnSplit,#btnDocx';
+const SPLIT_SIZE = 50;        // 「分批產出」每個檔案幾項
+
+/**
+ * 產生檔案並下載，過程中鎖住產出按鈕並顯示進度條。
+ * @param list   要產出的資產陣列
+ * @param kind   'pdf' 或 'docx'
+ * @param suffix 檔名後綴（分批產出時用）
+ */
+async function generate(list, kind = 'pdf', suffix = ''){
+  if (!list.length) return alert('沒有可產出的項目。');
+  const bar = $('#genBar'), fill = bar.firstElementChild;
+  bar.style.display = 'block';
+  document.querySelectorAll(GEN_BTNS).forEach(b => b.disabled = true);
+  try{
+    PDF_DPI = +$('#pdfDpi').value || 200;
+    const build = kind === 'pdf' ? buildPdf : buildDocx;
+    const blob = await build(list, p => fill.style.width = (p*100)+'%');
+    fill.style.width = '100%';
+    download(blob, `資產自主盤點資料表_${rocToday().replace(/\//g,'')}${suffix}.${kind === 'pdf' ? 'pdf' : 'docx'}`);
+  }catch(e){ alert('產生失敗：' + e.message); }
+  finally{
+    document.querySelectorAll(GEN_BTNS).forEach(b => b.disabled = false);
+    setTimeout(() => { bar.style.display='none'; fill.style.width='0'; }, 800);
+  }
+}
+
+/** 把目前的清單存成 CSV，之後可以直接拖回本工具（明年盤點只要換照片）。 */
+function exportCsv(){
+  const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const csv = '﻿'                                   // BOM，Excel 才不會亂碼
+    + [FIELDS.concat('照片張數').map(q).join(',')]
+      .concat(state.assets.map(a => FIELDS.map(f => q(a[f])).concat(q(a.photos.length)).join(',')))
+      .join('\r\n');
+  download(new Blob([csv], { type: 'text/csv' }), '資產盤點清單.csv');
+}
+
+/* --- 事件綁定與啟動 ------------------------------------------------------- */
+/**
+ * 全部的 DOM 事件都集中在這裡綁定。
+ * 其他 .js 只定義函式、不直接碰 DOM，這樣載入順序就不會出問題。
+ */
+function init(){
+  // 步驟 1：分頁切換
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button')
+      .forEach(x => x.setAttribute('aria-selected', x === b));
+    document.querySelectorAll('.pane')
+      .forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+  });
+
+  // 步驟 1：上傳盤點表 PDF / CSV
+  wireDrop($('#dropSheet'), $('#fileSheet'), fs => { if (fs[0]) handleSheetFile(fs[0]); });
+
+  // 步驟 1：手動新增一筆
+  $('#btnAddOne').onclick = () => {
+    const o = {
+      '設備名稱': $('#m_name').value,   '設備編號': $('#m_no').value,
+      '數量':     $('#m_qty').value,    '保管人':   $('#m_keeper').value,
+      '分機':     $('#m_ext').value,    '放置位置': $('#m_loc').value,
+    };
+    if (!o['設備名稱'] && !o['設備編號']) return alert('至少要填設備名稱或設備編號。');
+    state.assets.push(blankAsset(o));
+    ['#m_name', '#m_no'].forEach(s => $(s).value = '');   // 名稱與編號清空，其餘留著方便連續輸入
+    rematchAll();
+    render();
+  };
+
+  // 步驟 1：共同欄位一次套用
+  $('#btnToday').onclick = () => $('#bulkDate').value = rocToday();
+  $('#btnBulk').onclick = () => {
+    const m = {
+      '保管人':   $('#bulkKeeper').value, '分機':     $('#bulkExt').value,
+      '放置位置': $('#bulkLoc').value,    '盤點日期': $('#bulkDate').value,
+    };
+    let n = 0;
+    for (const a of state.assets)
+      for (const [f, v] of Object.entries(m)) if (v.trim()){ a[f] = v.trim(); n++; }
+    render();
+    alert(n ? '已套用。' : '沒有填入任何共同欄位。');
+  };
+
+  // 步驟 2：照片
+  wireDrop($('#dropPhoto'), $('#filePhoto'), addPhotos);
+  $('#filePick').onchange = async () => {
+    const files = [...$('#filePick').files];
+    $('#filePick').value = '';                 // 清掉才能重複選同一個檔案
+    await addPhotosToAsset(files);
+  };
+
+  // 步驟 3：表格與產出
+  bindTable();
+  $('#btnPdf').onclick      = () => generate(state.assets, 'pdf');
+  $('#btnPdfReady').onclick = () => generate(state.assets.filter(a => a.photos.length >= MAX_PHOTOS), 'pdf');
+  $('#btnDocx').onclick     = () => generate(state.assets, 'docx');
+  $('#btnSplit').onclick    = async () => {
+    for (let i = 0; i < state.assets.length; i += SPLIT_SIZE){
+      await generate(state.assets.slice(i, i + SPLIT_SIZE), 'pdf',
+                     `_第${Math.floor(i / SPLIT_SIZE) + 1}批`);
+      await new Promise(r => setTimeout(r, 900));   // 讓瀏覽器有時間處理上一個下載
+    }
+  };
+  $('#btnCsv').onclick   = exportCsv;
+  $('#btnClear').onclick = () => {
+    if (!confirm('確定清空所有資料？')) return;
+    state.assets = [];
+    state.pool.forEach(dropPhoto);
+    state.pool = [];
+    render();
+  };
+
+  render();
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

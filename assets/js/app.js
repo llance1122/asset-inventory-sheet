@@ -1,0 +1,190 @@
+/* ============================================================================
+ * app.js — 流程串接與事件綁定（最後載入）
+ * ----------------------------------------------------------------------------
+ * 提供：handleSheetFile / generate / download，以及所有 DOM 事件綁定與啟動
+ * 依賴：以上全部
+ * ==========================================================================*/
+
+/* --- 清單匯入 ------------------------------------------------------------ */
+
+/**
+ * 匯入資產清單。支援兩種檔案：
+ *   .pdf  財產系統匯出的「固定資產盤點表」，讀文字層（pdf-reader.js）
+ *   .csv  本工具「下載目前清單 CSV」存下來的檔案
+ * 會套用畫面上填的保管人／分機，並略過設備編號重複的項目。
+ */
+async function handleSheetFile(f){
+  const bar = $('#impBar'), msg = $('#impMsg');
+  msg.innerHTML = '';
+  try{
+    let rows;
+    if (/\.pdf$/i.test(f.name)){
+      bar.style.display = 'block'; bar.firstElementChild.style.width = '35%';
+      const res = await readPdfText(new Uint8Array(await f.arrayBuffer()));
+      bar.firstElementChild.style.width = '80%';
+      if (res.items.length < 10){
+        msg.innerHTML = '<div class="warnbox">⚠ 這份 PDF 讀不到文字（應該是掃描件）。'
+          + '請回財產系統重新匯出一份 PDF，或改用「手動新增」。</div>';
+        return;
+      }
+      rows = rowsFromPdf(res);
+    } else {
+      let t = await f.text();
+      if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      const raw = parseDelimited(t, t.includes('\t') ? '\t' : ',');
+      const head = raw[0].map(mapHeader);
+      rows = raw.slice(1).map(r => {
+        const o = {}; head.forEach((k,i) => { if (k) o[k] = String(r[i] ?? '').trim(); });
+        return o;
+      });
+    }
+    if (!rows.length){
+      msg.innerHTML = '<div class="warnbox">⚠ 沒有讀到任何資料列。</div>';
+      return;
+    }
+    const keeper = $('#impKeeper').value.trim(), ext = $('#impExt').value.trim();
+    const have = new Set(state.assets.map(a => key(a['設備編號'])));
+    let added = 0, dup = 0;
+    for (const r of rows){
+      const k = key(r['設備編號']);
+      if (k && have.has(k)){ dup++; continue; }
+      if (k) have.add(k);
+      state.assets.push(blankAsset({ ...r, '保管人': keeper || r['保管人'] || '',
+                                     '分機': ext || r['分機'] || '' }));
+      added++;
+    }
+    rematchAll(); render();
+    msg.innerHTML = `<div class="warnbox" style="background:#e3f5e8;border-color:#b7e0c3;color:#137333">`
+      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}。`
+      + `接著到步驟 2 加照片。</div>`;
+  }catch(e){
+    msg.innerHTML = `<div class="warnbox">⚠ 讀取失敗：${esc(e.message)}</div>`;
+  }finally{
+    setTimeout(() => { bar.style.display='none'; bar.firstElementChild.style.width='0'; }, 600);
+  }
+}
+
+/* --- 產出 ---------------------------------------------------------------- */
+
+/** 把 Blob 存成檔案（觸發瀏覽器下載）。 */
+function download(blob, name){
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);   // 給下載一點時間再回收
+}
+
+const GEN_BTNS   = '#btnPdf,#btnPdfReady,#btnSplit,#btnDocx';
+const SPLIT_SIZE = 50;        // 「分批產出」每個檔案幾項
+
+/**
+ * 產生檔案並下載，過程中鎖住產出按鈕並顯示進度條。
+ * @param list   要產出的資產陣列
+ * @param kind   'pdf' 或 'docx'
+ * @param suffix 檔名後綴（分批產出時用）
+ */
+async function generate(list, kind = 'pdf', suffix = ''){
+  if (!list.length) return alert('沒有可產出的項目。');
+  const bar = $('#genBar'), fill = bar.firstElementChild;
+  bar.style.display = 'block';
+  document.querySelectorAll(GEN_BTNS).forEach(b => b.disabled = true);
+  try{
+    PDF_DPI = +$('#pdfDpi').value || 200;
+    const build = kind === 'pdf' ? buildPdf : buildDocx;
+    const blob = await build(list, p => fill.style.width = (p*100)+'%');
+    fill.style.width = '100%';
+    download(blob, `資產自主盤點資料表_${rocToday().replace(/\//g,'')}${suffix}.${kind === 'pdf' ? 'pdf' : 'docx'}`);
+  }catch(e){ alert('產生失敗：' + e.message); }
+  finally{
+    document.querySelectorAll(GEN_BTNS).forEach(b => b.disabled = false);
+    setTimeout(() => { bar.style.display='none'; fill.style.width='0'; }, 800);
+  }
+}
+
+/** 把目前的清單存成 CSV，之後可以直接拖回本工具（明年盤點只要換照片）。 */
+function exportCsv(){
+  const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const csv = '﻿'                                   // BOM，Excel 才不會亂碼
+    + [FIELDS.concat('照片張數').map(q).join(',')]
+      .concat(state.assets.map(a => FIELDS.map(f => q(a[f])).concat(q(a.photos.length)).join(',')))
+      .join('\r\n');
+  download(new Blob([csv], { type: 'text/csv' }), '資產盤點清單.csv');
+}
+
+/* --- 事件綁定與啟動 ------------------------------------------------------- */
+/**
+ * 全部的 DOM 事件都集中在這裡綁定。
+ * 其他 .js 只定義函式、不直接碰 DOM，這樣載入順序就不會出問題。
+ */
+function init(){
+  // 步驟 1：分頁切換
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button')
+      .forEach(x => x.setAttribute('aria-selected', x === b));
+    document.querySelectorAll('.pane')
+      .forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+  });
+
+  // 步驟 1：上傳盤點表 PDF / CSV
+  wireDrop($('#dropSheet'), $('#fileSheet'), fs => { if (fs[0]) handleSheetFile(fs[0]); });
+
+  // 步驟 1：手動新增一筆
+  $('#btnAddOne').onclick = () => {
+    const o = {
+      '設備名稱': $('#m_name').value,   '設備編號': $('#m_no').value,
+      '數量':     $('#m_qty').value,    '保管人':   $('#m_keeper').value,
+      '分機':     $('#m_ext').value,    '放置位置': $('#m_loc').value,
+    };
+    if (!o['設備名稱'] && !o['設備編號']) return alert('至少要填設備名稱或設備編號。');
+    state.assets.push(blankAsset(o));
+    ['#m_name', '#m_no'].forEach(s => $(s).value = '');   // 名稱與編號清空，其餘留著方便連續輸入
+    rematchAll();
+    render();
+  };
+
+  // 步驟 1：共同欄位一次套用
+  $('#btnToday').onclick = () => $('#bulkDate').value = rocToday();
+  $('#btnBulk').onclick = () => {
+    const m = {
+      '保管人':   $('#bulkKeeper').value, '分機':     $('#bulkExt').value,
+      '放置位置': $('#bulkLoc').value,    '盤點日期': $('#bulkDate').value,
+    };
+    let n = 0;
+    for (const a of state.assets)
+      for (const [f, v] of Object.entries(m)) if (v.trim()){ a[f] = v.trim(); n++; }
+    render();
+    alert(n ? '已套用。' : '沒有填入任何共同欄位。');
+  };
+
+  // 步驟 2：照片
+  wireDrop($('#dropPhoto'), $('#filePhoto'), addPhotos);
+  $('#filePick').onchange = async () => {
+    const files = [...$('#filePick').files];
+    $('#filePick').value = '';                 // 清掉才能重複選同一個檔案
+    await addPhotosToAsset(files);
+  };
+
+  // 步驟 3：表格與產出
+  bindTable();
+  $('#btnPdf').onclick      = () => generate(state.assets, 'pdf');
+  $('#btnPdfReady').onclick = () => generate(state.assets.filter(a => a.photos.length >= MAX_PHOTOS), 'pdf');
+  $('#btnDocx').onclick     = () => generate(state.assets, 'docx');
+  $('#btnSplit').onclick    = async () => {
+    for (let i = 0; i < state.assets.length; i += SPLIT_SIZE){
+      await generate(state.assets.slice(i, i + SPLIT_SIZE), 'pdf',
+                     `_第${Math.floor(i / SPLIT_SIZE) + 1}批`);
+      await new Promise(r => setTimeout(r, 900));   // 讓瀏覽器有時間處理上一個下載
+    }
+  };
+  $('#btnCsv').onclick   = exportCsv;
+  $('#btnClear').onclick = () => {
+    if (!confirm('確定清空所有資料？')) return;
+    state.assets = [];
+    state.pool.forEach(dropPhoto);
+    state.pool = [];
+    render();
+  };
+
+  render();
+}
+
+document.addEventListener('DOMContentLoaded', init);
