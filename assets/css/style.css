@@ -72,6 +72,7 @@ dialog::backdrop{background:rgba(15,20,28,.5)}
 .dlg-b{padding:16px;max-height:74vh;overflow:auto}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.f4{display:grid;grid-template-columns:2fr 1.4fr .6fr 2fr;gap:10px}
 .mono{font-family:ui-monospace,Consolas,monospace}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tabs button{border-radius:7px 7px 0 0;border-bottom-color:transparent}
@@ -101,3 +102,13 @@ label.pick em{font-style:normal;color:var(--muted);font-size:12.5px;margin-left:
 .keeper-list .nm{font-weight:600;min-width:5.5em}
 .keeper-list .id{color:var(--muted);font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
 .keeper-list .ct{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:12px}
+
+/* ── 步驟 1：收合式說明與「補欄位」工具列 ─────────────────── */
+details.note{margin-top:10px;font-size:12.5px;color:var(--muted)}
+details.note summary{cursor:pointer;width:max-content;color:var(--accent)}
+details.note summary:hover{text-decoration:underline}
+details.note p{margin:8px 0 0;padding-left:2px;line-height:1.7}
+.bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+  margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.bulk b{font-size:13px;white-space:nowrap}
+.bulk input{width:auto}

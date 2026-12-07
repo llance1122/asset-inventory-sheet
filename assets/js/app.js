@@ -84,8 +84,9 @@ function askImportScope(rows, pageCount){
  * 匯入資產清單。支援兩種檔案：
  *   .pdf  財產系統匯出的「固定資產盤點表」，讀文字層（pdf-reader.js）
  *   .csv  本工具「下載目前清單 CSV」存下來的檔案
- * PDF 會先問要匯入哪些範圍；保管人以 PDF 頁首讀到的為準，
- * 讀不到時才用畫面上填的。設備編號重複的項目會略過。
+ * PDF 會先問要匯入哪些範圍。保管人由每一頁的表頭自動帶入，
+ * PDF 沒有的欄位（分機等）匯入後用「補上 PDF 沒有的欄位」那排一次填。
+ * 設備編號重複的項目會略過。
  */
 async function handleSheetFile(f){
   const bar = $('#impBar'), msg = $('#impMsg');
@@ -123,16 +124,14 @@ async function handleSheetFile(f){
       msg.innerHTML = '<div class="warnbox">⚠ 沒有讀到任何資料列。</div>';
       return;
     }
-    const keeper = $('#impKeeper').value.trim(), ext = $('#impExt').value.trim();
     const have = new Set(state.assets.map(a => key(a['設備編號'])));
     let added = 0, dup = 0;
     for (const r of rows){
       const k = key(r['設備編號']);
       if (k && have.has(k)){ dup++; continue; }
       if (k) have.add(k);
-      // 保管人以檔案裡讀到的為準（PDF 每頁都有），手填的只用來補空白
-      state.assets.push(blankAsset({ ...r, '保管人': r['保管人'] || keeper,
-                                     '分機': r['分機'] || ext }));
+      // 保管人由 PDF 每頁的表頭帶入；分機等 PDF 沒有的欄位，用「補上 PDF 沒有的欄位」那排套
+      state.assets.push(blankAsset(r));
       added++;
     }
     rematchAll(); render();
@@ -212,9 +211,8 @@ function init(){
   // 步驟 1：手動新增一筆
   $('#btnAddOne').onclick = () => {
     const o = {
-      '設備名稱': $('#m_name').value,   '設備編號': $('#m_no').value,
-      '數量':     $('#m_qty').value,    '保管人':   $('#m_keeper').value,
-      '分機':     $('#m_ext').value,    '放置位置': $('#m_loc').value,
+      '設備名稱': $('#m_name').value, '設備編號': $('#m_no').value,
+      '數量':     $('#m_qty').value,  '放置位置': $('#m_loc').value,
     };
     if (!o['設備名稱'] && !o['設備編號']) return alert('至少要填設備名稱或設備編號。');
     state.assets.push(blankAsset(o));
