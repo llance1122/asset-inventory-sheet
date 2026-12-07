@@ -117,8 +117,12 @@ details.note summary:hover{text-decoration:underline}
 details.note p{margin:8px 0 0;padding-left:2px;line-height:1.7}
 .bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
   margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
-.bulk b{font-size:13px;white-space:nowrap}
 .bulk input{width:auto}
+.imp-ext{display:flex;align-items:center;gap:7px;font-size:13px;
+  font-weight:600;white-space:nowrap;margin-right:auto}
+.imp-ext input{width:190px;font-weight:400}
+.step>h2 .n.aux{background:#eef1f5;color:var(--muted);width:auto;height:20px;
+  padding:0 9px;border-radius:10px;font-size:11.5px;font-weight:600}
 </style>
 </head>
 <body>
@@ -165,15 +169,25 @@ details.note p{margin:8px 0 0;padding-left:2px;line-height:1.7}
       </div>
     </div>
 
+  </div>
+</section>
+
+<!-- 批次填欄位。不編號，因為它是選用的工具，不是流程中的一步。 -->
+<section class="step">
+  <h2><span class="n aux">批次</span>一次填入所有項目的欄位</h2>
+  <div class="body">
     <div class="bulk">
-      <b>補上 PDF 沒有的欄位：</b>
-      <input id="bulkExt" placeholder="分機" style="width:90px">
-      <input id="bulkKeeper" placeholder="保管人" style="width:120px">
-      <input id="bulkLoc" placeholder="放置位置" style="width:180px">
-      <input id="bulkDate" placeholder="盤點日期" style="width:120px">
+      <input id="bulkExt" placeholder="分機" style="width:100px">
+      <input id="bulkKeeper" placeholder="保管人" style="width:130px">
+      <input id="bulkLoc" placeholder="放置位置" style="width:200px">
+      <input id="bulkDate" placeholder="盤點日期" style="width:130px">
       <button id="btnToday">今天</button>
-      <button id="btnBulk">套用到全部</button>
+      <button class="primary" id="btnBulk">套用到全部</button>
     </div>
+    <p class="hint">
+      填了的欄位會<b>覆蓋清單裡每一項</b>，沒填的不動。分機在匯入時已經問過，這裡可以再改。<br>
+      只改其中幾筆的話不用這裡，直接到步驟 3 的表格改那幾列就好。
+    </p>
   </div>
 </section>
 
@@ -267,8 +281,13 @@ details.note p{margin:8px 0 0;padding-left:2px;line-height:1.7}
       <input id="impPageInput" placeholder="1-62, 70, 80-85">
       <div class="hint" id="impPageMsg" style="margin-top:6px"></div>
     </div>
+
   </div>
   <div class="dlg-f">
+    <label class="imp-ext" for="impExtInput">分機
+      <input id="impExtInput" placeholder="選填，帶入這批每一項"
+             title="盤點表沒有分機這一欄。留空也可以，之後用「批次填欄位」補。">
+    </label>
     <span id="impPicked"></span>
     <button class="primary" id="impOk">匯入</button>
   </div>
@@ -1317,6 +1336,13 @@ function render(){
   + `<span>缺照片 <b style="color:var(--danger)">${none}</b></span>`
   + `<span>未配對照片 <b>${state.pool.length}</b> 張</span>`;
 
+  // 批次填欄位的按鈕直接講清楚會影響幾項，按下去之前就看得到範圍
+  const bulk = $('#btnBulk');
+  if (bulk){
+    bulk.textContent = state.assets.length ? `套用到全部 ${state.assets.length} 項` : '套用到全部';
+    bulk.disabled = !state.assets.length;
+  }
+
   const w = $('#warnbox');
   const dup = new Map();
   state.assets.forEach(a => { const k = key(a['設備編號']); if (k) dup.set(k,(dup.get(k)||0)+1); });
@@ -1433,8 +1459,9 @@ async function preview(a){
 /* --- 清單匯入 ------------------------------------------------------------ */
 
 /**
- * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍。
- * 回傳使用者選定的資料列；按取消則回傳 null。
+ * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍，
+ * 順便問這批要帶入的分機（盤點表沒有這一欄）。
+ * 回傳 { rows, ext }；按取消則回傳 null。
  *
  * 盤點表通常是整個部門一起印，這個對話框就是用來只抓自己要盤的那一段。
  */
@@ -1454,6 +1481,7 @@ function askImportScope(rows, pageCount){
       + `<span class="ct">${g.count} 項 · 第 ${esc(g.pageLabel)} 頁</span></label>`).join('');
     $('#impPageInput').value = '';
     $('#impPageMsg').textContent = '';
+    // 分機刻意不清空：同一個人連續匯入好幾批時不用重打
     dlg.querySelector('input[name=impMode][value=all]').checked = true;
 
     const mode = () => dlg.querySelector('input[name=impMode]:checked').value;
@@ -1496,7 +1524,10 @@ function askImportScope(rows, pageCount){
     };
 
     const done = value => { dlg.oninput = dlg.onchange = null; dlg.close(); resolve(value); };
-    $('#impOk').onclick     = () => { const r = pick(); if (!r.error && r.rows.length) done(r.rows); };
+    $('#impOk').onclick     = () => {
+      const r = pick();
+      if (!r.error && r.rows.length) done({ rows: r.rows, ext: $('#impExtInput').value.trim() });
+    };
     $('#impCancel').onclick = () => done(null);
     dlg.onclose             = () => resolve(null);      // Esc 關閉也算取消
 
@@ -1517,7 +1548,7 @@ async function handleSheetFile(f){
   const bar = $('#impBar'), msg = $('#impMsg');
   msg.innerHTML = '';
   try{
-    let rows;
+    let rows, ext = '';          // ext：匯入對話框問到的分機，盤點表本身沒有這一欄
     if (/\.pdf$/i.test(f.name)){
       bar.style.display = 'block'; bar.firstElementChild.style.width = '35%';
       const res = await readPdfText(new Uint8Array(await f.arrayBuffer()));
@@ -1529,12 +1560,13 @@ async function handleSheetFile(f){
       }
       rows = rowsFromPdf(res);
       bar.style.display = 'none';
-      // 整個部門一起印時，先問要匯入哪一段
-      rows = await askImportScope(rows, res.pages.length);
-      if (!rows){
+      // 整個部門一起印時，先問要匯入哪一段、分機填什麼
+      const picked = await askImportScope(rows, res.pages.length);
+      if (!picked){
         msg.innerHTML = '<div class="warnbox">已取消匯入。</div>';
         return;
       }
+      ({ rows, ext } = picked);
     } else {
       let t = await f.text();
       if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
@@ -1555,14 +1587,14 @@ async function handleSheetFile(f){
       const k = key(r['設備編號']);
       if (k && have.has(k)){ dup++; continue; }
       if (k) have.add(k);
-      // 保管人由 PDF 每頁的表頭帶入；分機等 PDF 沒有的欄位，用「補上 PDF 沒有的欄位」那排套
-      state.assets.push(blankAsset(r));
+      // 保管人由 PDF 每頁的表頭帶入，分機由匯入對話框帶入；兩者都以檔案裡原有的值優先
+      state.assets.push(blankAsset({ ...r, '分機': r['分機'] || ext }));
       added++;
     }
     rematchAll(); render();
     msg.innerHTML = `<div class="warnbox" style="background:#e3f5e8;border-color:#b7e0c3;color:#137333">`
-      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}。`
-      + `接著到步驟 2 加照片。</div>`;
+      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}`
+      + `${ext ? `，分機都填 ${esc(ext)}` : ''}。接著到步驟 2 加照片。</div>`;
   }catch(e){
     msg.innerHTML = `<div class="warnbox">⚠ 讀取失敗：${esc(e.message)}</div>`;
   }finally{
@@ -1646,18 +1678,20 @@ function init(){
     render();
   };
 
-  // 步驟 1：共同欄位一次套用
+  // 批次填欄位：把填了的欄位蓋到清單裡每一項
   $('#btnToday').onclick = () => $('#bulkDate').value = rocToday();
   $('#btnBulk').onclick = () => {
     const m = {
       '保管人':   $('#bulkKeeper').value, '分機':     $('#bulkExt').value,
       '放置位置': $('#bulkLoc').value,    '盤點日期': $('#bulkDate').value,
     };
-    let n = 0;
+    const fields = Object.entries(m).filter(([, v]) => v.trim());
+    if (!fields.length) return alert('請先填上要套用的欄位。');
+    if (!state.assets.length) return alert('清單還是空的，請先在步驟 1 匯入資料。');
     for (const a of state.assets)
-      for (const [f, v] of Object.entries(m)) if (v.trim()){ a[f] = v.trim(); n++; }
+      for (const [f, v] of fields) a[f] = v.trim();
     render();
-    alert(n ? '已套用。' : '沒有填入任何共同欄位。');
+    alert(`已把 ${fields.map(([f]) => f).join('、')} 套用到 ${state.assets.length} 項。`);
   };
 
   // 步驟 2：照片

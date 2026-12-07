@@ -110,5 +110,9 @@ details.note summary:hover{text-decoration:underline}
 details.note p{margin:8px 0 0;padding-left:2px;line-height:1.7}
 .bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
   margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
-.bulk b{font-size:13px;white-space:nowrap}
 .bulk input{width:auto}
+.imp-ext{display:flex;align-items:center;gap:7px;font-size:13px;
+  font-weight:600;white-space:nowrap;margin-right:auto}
+.imp-ext input{width:190px;font-weight:400}
+.step>h2 .n.aux{background:#eef1f5;color:var(--muted);width:auto;height:20px;
+  padding:0 9px;border-radius:10px;font-size:11.5px;font-weight:600}

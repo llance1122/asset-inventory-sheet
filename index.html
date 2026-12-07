@@ -50,15 +50,25 @@
       </div>
     </div>
 
+  </div>
+</section>
+
+<!-- 批次填欄位。不編號，因為它是選用的工具，不是流程中的一步。 -->
+<section class="step">
+  <h2><span class="n aux">批次</span>一次填入所有項目的欄位</h2>
+  <div class="body">
     <div class="bulk">
-      <b>補上 PDF 沒有的欄位：</b>
-      <input id="bulkExt" placeholder="分機" style="width:90px">
-      <input id="bulkKeeper" placeholder="保管人" style="width:120px">
-      <input id="bulkLoc" placeholder="放置位置" style="width:180px">
-      <input id="bulkDate" placeholder="盤點日期" style="width:120px">
+      <input id="bulkExt" placeholder="分機" style="width:100px">
+      <input id="bulkKeeper" placeholder="保管人" style="width:130px">
+      <input id="bulkLoc" placeholder="放置位置" style="width:200px">
+      <input id="bulkDate" placeholder="盤點日期" style="width:130px">
       <button id="btnToday">今天</button>
-      <button id="btnBulk">套用到全部</button>
+      <button class="primary" id="btnBulk">套用到全部</button>
     </div>
+    <p class="hint">
+      填了的欄位會<b>覆蓋清單裡每一項</b>，沒填的不動。分機在匯入時已經問過，這裡可以再改。<br>
+      只改其中幾筆的話不用這裡，直接到步驟 3 的表格改那幾列就好。
+    </p>
   </div>
 </section>
 
@@ -152,8 +162,13 @@
       <input id="impPageInput" placeholder="1-62, 70, 80-85">
       <div class="hint" id="impPageMsg" style="margin-top:6px"></div>
     </div>
+
   </div>
   <div class="dlg-f">
+    <label class="imp-ext" for="impExtInput">分機
+      <input id="impExtInput" placeholder="選填，帶入這批每一項"
+             title="盤點表沒有分機這一欄。留空也可以，之後用「批次填欄位」補。">
+    </label>
     <span id="impPicked"></span>
     <button class="primary" id="impOk">匯入</button>
   </div>

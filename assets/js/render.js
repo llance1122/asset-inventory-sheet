@@ -80,6 +80,13 @@ function render(){
   + `<span>缺照片 <b style="color:var(--danger)">${none}</b></span>`
   + `<span>未配對照片 <b>${state.pool.length}</b> 張</span>`;
 
+  // 批次填欄位的按鈕直接講清楚會影響幾項，按下去之前就看得到範圍
+  const bulk = $('#btnBulk');
+  if (bulk){
+    bulk.textContent = state.assets.length ? `套用到全部 ${state.assets.length} 項` : '套用到全部';
+    bulk.disabled = !state.assets.length;
+  }
+
   const w = $('#warnbox');
   const dup = new Map();
   state.assets.forEach(a => { const k = key(a['設備編號']); if (k) dup.set(k,(dup.get(k)||0)+1); });

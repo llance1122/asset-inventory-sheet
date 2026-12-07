@@ -8,8 +8,9 @@
 /* --- 清單匯入 ------------------------------------------------------------ */
 
 /**
- * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍。
- * 回傳使用者選定的資料列；按取消則回傳 null。
+ * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍，
+ * 順便問這批要帶入的分機（盤點表沒有這一欄）。
+ * 回傳 { rows, ext }；按取消則回傳 null。
  *
  * 盤點表通常是整個部門一起印，這個對話框就是用來只抓自己要盤的那一段。
  */
@@ -29,6 +30,7 @@ function askImportScope(rows, pageCount){
       + `<span class="ct">${g.count} 項 · 第 ${esc(g.pageLabel)} 頁</span></label>`).join('');
     $('#impPageInput').value = '';
     $('#impPageMsg').textContent = '';
+    // 分機刻意不清空：同一個人連續匯入好幾批時不用重打
     dlg.querySelector('input[name=impMode][value=all]').checked = true;
 
     const mode = () => dlg.querySelector('input[name=impMode]:checked').value;
@@ -71,7 +73,10 @@ function askImportScope(rows, pageCount){
     };
 
     const done = value => { dlg.oninput = dlg.onchange = null; dlg.close(); resolve(value); };
-    $('#impOk').onclick     = () => { const r = pick(); if (!r.error && r.rows.length) done(r.rows); };
+    $('#impOk').onclick     = () => {
+      const r = pick();
+      if (!r.error && r.rows.length) done({ rows: r.rows, ext: $('#impExtInput').value.trim() });
+    };
     $('#impCancel').onclick = () => done(null);
     dlg.onclose             = () => resolve(null);      // Esc 關閉也算取消
 
@@ -92,7 +97,7 @@ async function handleSheetFile(f){
   const bar = $('#impBar'), msg = $('#impMsg');
   msg.innerHTML = '';
   try{
-    let rows;
+    let rows, ext = '';          // ext：匯入對話框問到的分機，盤點表本身沒有這一欄
     if (/\.pdf$/i.test(f.name)){
       bar.style.display = 'block'; bar.firstElementChild.style.width = '35%';
       const res = await readPdfText(new Uint8Array(await f.arrayBuffer()));
@@ -104,12 +109,13 @@ async function handleSheetFile(f){
       }
       rows = rowsFromPdf(res);
       bar.style.display = 'none';
-      // 整個部門一起印時，先問要匯入哪一段
-      rows = await askImportScope(rows, res.pages.length);
-      if (!rows){
+      // 整個部門一起印時，先問要匯入哪一段、分機填什麼
+      const picked = await askImportScope(rows, res.pages.length);
+      if (!picked){
         msg.innerHTML = '<div class="warnbox">已取消匯入。</div>';
         return;
       }
+      ({ rows, ext } = picked);
     } else {
       let t = await f.text();
       if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
@@ -130,14 +136,14 @@ async function handleSheetFile(f){
       const k = key(r['設備編號']);
       if (k && have.has(k)){ dup++; continue; }
       if (k) have.add(k);
-      // 保管人由 PDF 每頁的表頭帶入；分機等 PDF 沒有的欄位，用「補上 PDF 沒有的欄位」那排套
-      state.assets.push(blankAsset(r));
+      // 保管人由 PDF 每頁的表頭帶入，分機由匯入對話框帶入；兩者都以檔案裡原有的值優先
+      state.assets.push(blankAsset({ ...r, '分機': r['分機'] || ext }));
       added++;
     }
     rematchAll(); render();
     msg.innerHTML = `<div class="warnbox" style="background:#e3f5e8;border-color:#b7e0c3;color:#137333">`
-      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}。`
-      + `接著到步驟 2 加照片。</div>`;
+      + `✓ 匯入 <b>${added}</b> 項${dup ? `（略過 ${dup} 項重複的資產編號）` : ''}`
+      + `${ext ? `，分機都填 ${esc(ext)}` : ''}。接著到步驟 2 加照片。</div>`;
   }catch(e){
     msg.innerHTML = `<div class="warnbox">⚠ 讀取失敗：${esc(e.message)}</div>`;
   }finally{
@@ -221,18 +227,20 @@ function init(){
     render();
   };
 
-  // 步驟 1：共同欄位一次套用
+  // 批次填欄位：把填了的欄位蓋到清單裡每一項
   $('#btnToday').onclick = () => $('#bulkDate').value = rocToday();
   $('#btnBulk').onclick = () => {
     const m = {
       '保管人':   $('#bulkKeeper').value, '分機':     $('#bulkExt').value,
       '放置位置': $('#bulkLoc').value,    '盤點日期': $('#bulkDate').value,
     };
-    let n = 0;
+    const fields = Object.entries(m).filter(([, v]) => v.trim());
+    if (!fields.length) return alert('請先填上要套用的欄位。');
+    if (!state.assets.length) return alert('清單還是空的，請先在步驟 1 匯入資料。');
     for (const a of state.assets)
-      for (const [f, v] of Object.entries(m)) if (v.trim()){ a[f] = v.trim(); n++; }
+      for (const [f, v] of fields) a[f] = v.trim();
     render();
-    alert(n ? '已套用。' : '沒有填入任何共同欄位。');
+    alert(`已把 ${fields.map(([f]) => f).join('、')} 套用到 ${state.assets.length} 項。`);
   };
 
   // 步驟 2：照片
