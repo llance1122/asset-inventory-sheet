@@ -189,11 +189,38 @@ function colOf(x, w){
   return null;
 }
 
+// 頁首的保管人欄位：形如「D000000166謝炳順」（員編 + 姓名）
+const KEEPER_X = [0.40, 0.60];
+const KEEPER_RE = /^([A-Za-z]\d{6,12})(.+)$/;
+
+/** 從頁首找出這一頁的保管人。找不到回傳 null。 */
+function keeperOfPage(pageItems, w, h){
+  for (const i of pageItems){
+    if (i.y / h >= BODY_TOP) continue;                       // 只看頁首
+    const f = i.x / w;
+    if (f < KEEPER_X[0] || f >= KEEPER_X[1]) continue;
+    const m = KEEPER_RE.exec(i.text.trim());
+    if (m) return { id: m[1], name: m[2].trim() };
+  }
+  return null;
+}
+
+/**
+ * 把讀到的文字還原成資料列。
+ * 每一列會帶上 _page（第幾頁，從 1 起算）與 _keeper / _keeperId，
+ * 讓使用者可以只挑某幾位保管人或某個頁數範圍匯入。
+ */
 function rowsFromPdf({ items, pages }){
+  // 先依頁分桶，避免 203 頁時每頁都掃一次完整的 items
+  const byPage = pages.map(() => []);
+  for (const i of items) if (byPage[i.page]) byPage[i.page].push(i);
+
   const rows = [];
   pages.forEach(([w,h], pg) => {
-    const page = items.filter(i => i.page === pg && i.y/h >= BODY_TOP && i.y/h <= BODY_BOTTOM)
-                      .sort((a,b) => a.y - b.y || a.x - b.x);
+    const all = byPage[pg];
+    const keeper = keeperOfPage(all, w, h);
+    const page = all.filter(i => i.y/h >= BODY_TOP && i.y/h <= BODY_BOTTOM)
+                    .sort((a,b) => a.y - b.y || a.x - b.x);
     const anchors = page.filter(i => colOf(i.x,w) === '編號' && ASSET_NO.test(i.text.trim()))
                         .map(i => ({ y:i.y, no:i.text.trim(), cells:{} }));
     if (!anchors.length) return;
@@ -207,8 +234,60 @@ function rowsFromPdf({ items, pages }){
     for (const a of anchors){
       const join = k => (a.cells[k] || []).sort((p,q) => p[0]-q[0]).map(p => p[1]).join('');
       rows.push({ '設備名稱': join('名稱'), '數量': '1', '設備編號': a.no,
-                  '放置位置': join('位置') });
+                  '放置位置': join('位置'),
+                  '保管人': keeper ? keeper.name : '',
+                  _page: pg + 1,
+                  _keeperId: keeper ? keeper.id : '',
+                  _keeper: keeper ? keeper.name : '' });
     }
   });
   return rows;
+}
+
+/**
+ * 把資料列依保管人彙整，供匯入對話框列出。
+ * 同一位保管人若在 PDF 裡分成好幾段（不同單號），會合併成一筆。
+ */
+function groupKeepers(rows){
+  const m = new Map();
+  for (const r of rows){
+    const k = r._keeperId || r._keeper || '(未標示)';
+    if (!m.has(k)) m.set(k, { id: r._keeperId, name: r._keeper, key: k, count: 0, pages: [] });
+    const g = m.get(k);
+    g.count++;
+    if (g.pages[g.pages.length - 1] !== r._page) g.pages.push(r._page);
+  }
+  // 頁碼壓成「1-62, 200」這種易讀的形式
+  for (const g of m.values()) g.pageLabel = compactPages(g.pages);
+  return [...m.values()].sort((a,b) => a.pages[0] - b.pages[0]);
+}
+
+/** [1,2,3,7,9,10] → "1-3, 7, 9-10" */
+function compactPages(pages){
+  const out = [];
+  for (let i = 0; i < pages.length; i++){
+    const start = pages[i];
+    while (i + 1 < pages.length && pages[i+1] === pages[i] + 1) i++;
+    out.push(start === pages[i] ? `${start}` : `${start}-${pages[i]}`);
+  }
+  return out.join(', ');
+}
+
+/**
+ * 解析使用者輸入的頁數範圍，例如 "1-62, 70, 80-85"。
+ * 回傳頁碼的 Set；格式錯誤或超出範圍則丟出錯誤。
+ */
+function parsePageRange(text, maxPage){
+  const set = new Set();
+  const parts = String(text).split(/[,，\s]+/).filter(Boolean);
+  if (!parts.length) throw new Error('請輸入頁數，例如 1-62 或 3,5,10-12');
+  for (const part of parts){
+    const m = /^(\d+)(?:\s*[-–~到]\s*(\d+))?$/.exec(part);
+    if (!m) throw new Error(`看不懂「${part}」，格式請用 1-62 或 3,5,10-12`);
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    if (a < 1 || b > maxPage) throw new Error(`頁數要在 1 到 ${maxPage} 之間（「${part}」超出範圍）`);
+    if (a > b) throw new Error(`「${part}」的起迄顛倒了`);
+    for (let p = a; p <= b; p++) set.add(p);
+  }
+  return set;
 }

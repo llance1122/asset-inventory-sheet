@@ -36,8 +36,22 @@
 | 存放位置 | 放置位置 |
 | （固定值） | 數量 = 1 |
 
-保管人和分機在上傳前填一次，會套用到每一項。盤點日期預設今天（民國格式，例 115/08/21）。
+**保管人會自動從每一頁的表頭帶入**，不用自己填；上傳前填的那格只有在 PDF 讀不到時才會用到。
+分機 PDF 裡沒有，要自己填。盤點日期預設今天（民國格式，例 115/08/21）。
 資產編號重複的只會匯入一次。所有欄位匯入後都能在步驟 3 的表格直接改。
+
+#### 只匯入其中一部分
+
+盤點表通常是整個部門一起印（實際遇過 203 頁、2271 項、20 位保管人），
+所以拖進來之後會先問要匯入哪些：
+
+| 選項 | 說明 |
+|---|---|
+| **全部匯入** | 整份都要 |
+| **只匯入特定保管人** | 列出所有保管人與各自的項數、頁碼，勾選即可。同一人分散在不同頁段會自動合併 |
+| **指定頁數範圍** | 自己輸入，例如 `1-62` 或 `3,5,10-12` |
+
+下方會即時顯示「已選 N 項」，確認無誤再按匯入。
 
 > **PDF 一定要有文字層。**
 > 從MIS系統直接匯出的 PDF 就有，讀出來是 100% 準確的原始文字。
@@ -157,12 +171,12 @@ asset-inventory/
 | 檔案 | 提供 |
 |---|---|
 | `core.js` | `FIELDS`、`MAX_PHOTOS`、`state`、`$`、`esc`、`key`、`rocToday`、`blankAsset`、`parseDelimited`、`mapHeader` |
-| `pdf-reader.js` | `readPdfText(bytes)`、`rowsFromPdf(result)` |
+| `pdf-reader.js` | `readPdfText(bytes)`、`rowsFromPdf(result)`、`groupKeepers(rows)`、`parsePageRange(text, max)` |
 | `photos.js` | `wireDrop`、`addPhotos`、`makePhoto`、`dropPhoto`、`requestPhotosFor`、`addPhotosToAsset`、`rematchAll` |
 | `export-docx.js` | `buildDocx(assets, onProgress)` |
 | `export-pdf.js` | `buildPdf(assets, onProgress)`、`drawChrome`、`pageLayout` |
 | `render.js` | `render()`、`renderPool()`、`preview(asset)`、`bindTable()` |
-| `app.js` | `handleSheetFile`、`generate`、`download`、`exportCsv`、`init()` |
+| `app.js` | `handleSheetFile`、`askImportScope`、`generate`、`download`、`exportCsv`、`init()` |
 
 **設計約定**
 
@@ -198,8 +212,13 @@ photo = {
 網頁工具已經能獨立完成整套流程，這些只有在想走純命令列時才需要（需要 Python 3）。
 
 ```bash
-# 盤點表 PDF → CSV
-python tools/pdf2csv.py 盤點表.pdf -o 清單.csv --keeper 王小明 --ext 1234
+# 先看這份盤點表有哪些保管人、各佔幾頁
+python tools/pdf2csv.py 盤點表.pdf --list
+
+# 盤點表 PDF → CSV（可只取某幾位保管人或某個頁數範圍）
+python tools/pdf2csv.py 盤點表.pdf -o 清單.csv --ext 1234
+python tools/pdf2csv.py 盤點表.pdf -o 清單.csv --only 葉靜蓉
+python tools/pdf2csv.py 盤點表.pdf -o 清單.csv --pages 63-64
 
 # 批次產出 Word（可加 --pdf 再轉 PDF）
 python tools/batch.py 盤點表.pdf 照片資料夾 --split 50 --pdf

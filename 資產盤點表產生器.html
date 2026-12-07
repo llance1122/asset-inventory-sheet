@@ -87,6 +87,27 @@ dialog::backdrop{background:rgba(15,20,28,.5)}
 .pane{display:none}.pane.on{display:block}
 .warnbox{background:#fdf1dd;border:1px solid #f0d9a8;color:#7a4d06;padding:10px 12px;
   border-radius:8px;font-size:12.5px;margin-top:12px}
+
+/* ── 匯入範圍挑選對話框 ──────────────────────────────────── */
+.dlg-f{padding:12px 16px;border-top:1px solid var(--line);display:flex;
+  justify-content:space-between;align-items:center;gap:12px}
+.dlg-f #impPicked{font-size:13px;color:var(--muted)}
+label.pick{display:flex;gap:9px;align-items:baseline;padding:9px 10px;border:1px solid var(--line);
+  border-radius:8px;margin-bottom:6px;cursor:pointer}
+label.pick:hover{background:#f7f9fb}
+label.pick input{width:auto;flex:none}
+label.pick em{font-style:normal;color:var(--muted);font-size:12.5px;margin-left:8px}
+.pick-body{display:none;padding:0 10px 12px 32px;margin-top:-4px;margin-bottom:8px}
+.pick-body.on{display:block}
+.keeper-list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.keeper-list label{display:flex;align-items:center;gap:9px;padding:6px 10px;font-size:13px;
+  border-bottom:1px solid #eef1f4;cursor:pointer}
+.keeper-list label:last-child{border-bottom:none}
+.keeper-list label:hover{background:#f3f6f9}
+.keeper-list input{width:auto;flex:none}
+.keeper-list .nm{font-weight:600;min-width:5.5em}
+.keeper-list .id{color:var(--muted);font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.keeper-list .ct{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -108,10 +129,11 @@ dialog::backdrop{background:rgba(15,20,28,.5)}
 
     <div class="pane on" id="pane-pdf">
       <div class="row" style="margin-bottom:10px">
-        <div><label class="fld">保管人（會帶入每一項）</label><input id="impKeeper" style="width:150px"></div>
+        <div><label class="fld">保管人（PDF 讀不到時才用）</label><input id="impKeeper" style="width:170px"></div>
         <div><label class="fld">分機</label><input id="impExt" style="width:110px"></div>
         <div style="align-self:end;color:var(--muted);font-size:12.5px">
-          數量一律填 1，盤點日期預設今天，之後都能在下方表格直接改。
+          數量一律填 1，盤點日期預設今天，之後都能在下方表格直接改。<br>
+          保管人會自動從盤點表每一頁的表頭帶入。
         </div>
       </div>
       <div class="drop" id="dropSheet">點此選擇，或把<b>固定資產盤點表 PDF</b> 拖進來</div>
@@ -212,6 +234,39 @@ dialog::backdrop{background:rgba(15,20,28,.5)}
 <dialog id="dlg">
   <div class="dlg-h"><span id="dlgTitle">預覽</span><button onclick="dlg.close()">關閉</button></div>
   <div class="dlg-b" id="dlgBody"></div>
+</dialog>
+
+<!-- 匯入 PDF 後的挑選對話框：整份匯入／只挑保管人／指定頁數 -->
+<dialog id="impDlg">
+  <div class="dlg-h"><span id="impDlgTitle">選擇要匯入的範圍</span>
+    <button id="impCancel">取消</button></div>
+  <div class="dlg-b">
+    <p class="hint" id="impSummary" style="margin-top:0"></p>
+
+    <label class="pick"><input type="radio" name="impMode" value="all" checked>
+      <span><b>全部匯入</b><em id="impAllCount"></em></span></label>
+
+    <label class="pick"><input type="radio" name="impMode" value="keeper">
+      <span><b>只匯入特定保管人</b><em>勾選下面的人員</em></span></label>
+    <div class="pick-body" id="impKeeperBox">
+      <div class="row" style="margin-bottom:6px">
+        <button type="button" id="impSelAll">全選</button>
+        <button type="button" id="impSelNone">全不選</button>
+      </div>
+      <div id="impKeeperList" class="keeper-list"></div>
+    </div>
+
+    <label class="pick"><input type="radio" name="impMode" value="pages">
+      <span><b>指定頁數範圍</b><em>例如 1-62 或 3,5,10-12</em></span></label>
+    <div class="pick-body" id="impPageBox">
+      <input id="impPageInput" placeholder="1-62, 70, 80-85">
+      <div class="hint" id="impPageMsg" style="margin-top:6px"></div>
+    </div>
+  </div>
+  <div class="dlg-f">
+    <span id="impPicked"></span>
+    <button class="primary" id="impOk">匯入</button>
+  </div>
 </dialog>
 <script>
 /* ===== assets/js/core.js ===== */
@@ -499,11 +554,38 @@ function colOf(x, w){
   return null;
 }
 
+// 頁首的保管人欄位：形如「D000000166謝炳順」（員編 + 姓名）
+const KEEPER_X = [0.40, 0.60];
+const KEEPER_RE = /^([A-Za-z]\d{6,12})(.+)$/;
+
+/** 從頁首找出這一頁的保管人。找不到回傳 null。 */
+function keeperOfPage(pageItems, w, h){
+  for (const i of pageItems){
+    if (i.y / h >= BODY_TOP) continue;                       // 只看頁首
+    const f = i.x / w;
+    if (f < KEEPER_X[0] || f >= KEEPER_X[1]) continue;
+    const m = KEEPER_RE.exec(i.text.trim());
+    if (m) return { id: m[1], name: m[2].trim() };
+  }
+  return null;
+}
+
+/**
+ * 把讀到的文字還原成資料列。
+ * 每一列會帶上 _page（第幾頁，從 1 起算）與 _keeper / _keeperId，
+ * 讓使用者可以只挑某幾位保管人或某個頁數範圍匯入。
+ */
 function rowsFromPdf({ items, pages }){
+  // 先依頁分桶，避免 203 頁時每頁都掃一次完整的 items
+  const byPage = pages.map(() => []);
+  for (const i of items) if (byPage[i.page]) byPage[i.page].push(i);
+
   const rows = [];
   pages.forEach(([w,h], pg) => {
-    const page = items.filter(i => i.page === pg && i.y/h >= BODY_TOP && i.y/h <= BODY_BOTTOM)
-                      .sort((a,b) => a.y - b.y || a.x - b.x);
+    const all = byPage[pg];
+    const keeper = keeperOfPage(all, w, h);
+    const page = all.filter(i => i.y/h >= BODY_TOP && i.y/h <= BODY_BOTTOM)
+                    .sort((a,b) => a.y - b.y || a.x - b.x);
     const anchors = page.filter(i => colOf(i.x,w) === '編號' && ASSET_NO.test(i.text.trim()))
                         .map(i => ({ y:i.y, no:i.text.trim(), cells:{} }));
     if (!anchors.length) return;
@@ -517,10 +599,62 @@ function rowsFromPdf({ items, pages }){
     for (const a of anchors){
       const join = k => (a.cells[k] || []).sort((p,q) => p[0]-q[0]).map(p => p[1]).join('');
       rows.push({ '設備名稱': join('名稱'), '數量': '1', '設備編號': a.no,
-                  '放置位置': join('位置') });
+                  '放置位置': join('位置'),
+                  '保管人': keeper ? keeper.name : '',
+                  _page: pg + 1,
+                  _keeperId: keeper ? keeper.id : '',
+                  _keeper: keeper ? keeper.name : '' });
     }
   });
   return rows;
+}
+
+/**
+ * 把資料列依保管人彙整，供匯入對話框列出。
+ * 同一位保管人若在 PDF 裡分成好幾段（不同單號），會合併成一筆。
+ */
+function groupKeepers(rows){
+  const m = new Map();
+  for (const r of rows){
+    const k = r._keeperId || r._keeper || '(未標示)';
+    if (!m.has(k)) m.set(k, { id: r._keeperId, name: r._keeper, key: k, count: 0, pages: [] });
+    const g = m.get(k);
+    g.count++;
+    if (g.pages[g.pages.length - 1] !== r._page) g.pages.push(r._page);
+  }
+  // 頁碼壓成「1-62, 200」這種易讀的形式
+  for (const g of m.values()) g.pageLabel = compactPages(g.pages);
+  return [...m.values()].sort((a,b) => a.pages[0] - b.pages[0]);
+}
+
+/** [1,2,3,7,9,10] → "1-3, 7, 9-10" */
+function compactPages(pages){
+  const out = [];
+  for (let i = 0; i < pages.length; i++){
+    const start = pages[i];
+    while (i + 1 < pages.length && pages[i+1] === pages[i] + 1) i++;
+    out.push(start === pages[i] ? `${start}` : `${start}-${pages[i]}`);
+  }
+  return out.join(', ');
+}
+
+/**
+ * 解析使用者輸入的頁數範圍，例如 "1-62, 70, 80-85"。
+ * 回傳頁碼的 Set；格式錯誤或超出範圍則丟出錯誤。
+ */
+function parsePageRange(text, maxPage){
+  const set = new Set();
+  const parts = String(text).split(/[,，\s]+/).filter(Boolean);
+  if (!parts.length) throw new Error('請輸入頁數，例如 1-62 或 3,5,10-12');
+  for (const part of parts){
+    const m = /^(\d+)(?:\s*[-–~到]\s*(\d+))?$/.exec(part);
+    if (!m) throw new Error(`看不懂「${part}」，格式請用 1-62 或 3,5,10-12`);
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    if (a < 1 || b > maxPage) throw new Error(`頁數要在 1 到 ${maxPage} 之間（「${part}」超出範圍）`);
+    if (a > b) throw new Error(`「${part}」的起迄顛倒了`);
+    for (let p = a; p <= b; p++) set.add(p);
+  }
+  return set;
 }
 
 /* ===== assets/js/photos.js ===== */
@@ -1294,10 +1428,84 @@ async function preview(a){
 /* --- 清單匯入 ------------------------------------------------------------ */
 
 /**
+ * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍。
+ * 回傳使用者選定的資料列；按取消則回傳 null。
+ *
+ * 盤點表通常是整個部門一起印，這個對話框就是用來只抓自己要盤的那一段。
+ */
+function askImportScope(rows, pageCount){
+  return new Promise(resolve => {
+    const dlg = $('#impDlg');
+    const groups = groupKeepers(rows);
+
+    $('#impSummary').textContent =
+      `這份盤點表共 ${pageCount} 頁、${rows.length} 項資產，分屬 ${groups.length} 位保管人。`;
+    $('#impAllCount').textContent = `${rows.length} 項`;
+
+    $('#impKeeperList').innerHTML = groups.map((g, i) =>
+      `<label><input type="checkbox" data-gi="${i}">`
+      + `<span class="nm">${esc(g.name || '(未標示)')}</span>`
+      + `<span class="id">${esc(g.id || '')}</span>`
+      + `<span class="ct">${g.count} 項 · 第 ${esc(g.pageLabel)} 頁</span></label>`).join('');
+    $('#impPageInput').value = '';
+    $('#impPageMsg').textContent = '';
+    dlg.querySelector('input[name=impMode][value=all]').checked = true;
+
+    const mode = () => dlg.querySelector('input[name=impMode]:checked').value;
+
+    /** 依目前的選擇算出要匯入哪些列；格式有問題時回傳 { error }。 */
+    const pick = () => {
+      if (mode() === 'all') return { rows };
+      if (mode() === 'keeper'){
+        const sel = new Set([...$('#impKeeperList').querySelectorAll('input:checked')]
+                      .map(c => groups[+c.dataset.gi].key));
+        return { rows: rows.filter(r => sel.has(r._keeperId || r._keeper || '(未標示)')) };
+      }
+      try{
+        const pset = parsePageRange($('#impPageInput').value, pageCount);
+        return { rows: rows.filter(r => pset.has(r._page)) };
+      }catch(e){ return { error: e.message }; }
+    };
+
+    const refresh = () => {
+      $('#impKeeperBox').classList.toggle('on', mode() === 'keeper');
+      $('#impPageBox').classList.toggle('on', mode() === 'pages');
+      const r = pick();
+      $('#impPageMsg').textContent = mode() === 'pages' ? (r.error || '') : '';
+      $('#impPageMsg').style.color = r.error ? 'var(--danger)' : 'var(--muted)';
+      const n = r.rows ? r.rows.length : 0;
+      $('#impPicked').textContent = r.error ? '—' : `已選 ${n} 項`;
+      $('#impOk').disabled = !!r.error || n === 0;
+      $('#impOk').textContent = n ? `匯入 ${n} 項` : '匯入';
+    };
+
+    dlg.oninput = refresh;
+    dlg.onchange = refresh;
+    $('#impSelAll').onclick = () => {
+      $('#impKeeperList').querySelectorAll('input').forEach(c => c.checked = true);
+      refresh();
+    };
+    $('#impSelNone').onclick = () => {
+      $('#impKeeperList').querySelectorAll('input').forEach(c => c.checked = false);
+      refresh();
+    };
+
+    const done = value => { dlg.oninput = dlg.onchange = null; dlg.close(); resolve(value); };
+    $('#impOk').onclick     = () => { const r = pick(); if (!r.error && r.rows.length) done(r.rows); };
+    $('#impCancel').onclick = () => done(null);
+    dlg.onclose             = () => resolve(null);      // Esc 關閉也算取消
+
+    refresh();
+    dlg.showModal();
+  });
+}
+
+/**
  * 匯入資產清單。支援兩種檔案：
  *   .pdf  財產系統匯出的「固定資產盤點表」，讀文字層（pdf-reader.js）
  *   .csv  本工具「下載目前清單 CSV」存下來的檔案
- * 會套用畫面上填的保管人／分機，並略過設備編號重複的項目。
+ * PDF 會先問要匯入哪些範圍；保管人以 PDF 頁首讀到的為準，
+ * 讀不到時才用畫面上填的。設備編號重複的項目會略過。
  */
 async function handleSheetFile(f){
   const bar = $('#impBar'), msg = $('#impMsg');
@@ -1314,6 +1522,13 @@ async function handleSheetFile(f){
         return;
       }
       rows = rowsFromPdf(res);
+      bar.style.display = 'none';
+      // 整個部門一起印時，先問要匯入哪一段
+      rows = await askImportScope(rows, res.pages.length);
+      if (!rows){
+        msg.innerHTML = '<div class="warnbox">已取消匯入。</div>';
+        return;
+      }
     } else {
       let t = await f.text();
       if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
@@ -1335,8 +1550,9 @@ async function handleSheetFile(f){
       const k = key(r['設備編號']);
       if (k && have.has(k)){ dup++; continue; }
       if (k) have.add(k);
-      state.assets.push(blankAsset({ ...r, '保管人': keeper || r['保管人'] || '',
-                                     '分機': ext || r['分機'] || '' }));
+      // 保管人以檔案裡讀到的為準（PDF 每頁都有），手填的只用來補空白
+      state.assets.push(blankAsset({ ...r, '保管人': r['保管人'] || keeper,
+                                     '分機': r['分機'] || ext }));
       added++;
     }
     rematchAll(); render();

@@ -8,10 +8,84 @@
 /* --- 清單匯入 ------------------------------------------------------------ */
 
 /**
+ * 跳出「要匯入哪些」對話框，讓使用者挑整份／某幾位保管人／某個頁數範圍。
+ * 回傳使用者選定的資料列；按取消則回傳 null。
+ *
+ * 盤點表通常是整個部門一起印，這個對話框就是用來只抓自己要盤的那一段。
+ */
+function askImportScope(rows, pageCount){
+  return new Promise(resolve => {
+    const dlg = $('#impDlg');
+    const groups = groupKeepers(rows);
+
+    $('#impSummary').textContent =
+      `這份盤點表共 ${pageCount} 頁、${rows.length} 項資產，分屬 ${groups.length} 位保管人。`;
+    $('#impAllCount').textContent = `${rows.length} 項`;
+
+    $('#impKeeperList').innerHTML = groups.map((g, i) =>
+      `<label><input type="checkbox" data-gi="${i}">`
+      + `<span class="nm">${esc(g.name || '(未標示)')}</span>`
+      + `<span class="id">${esc(g.id || '')}</span>`
+      + `<span class="ct">${g.count} 項 · 第 ${esc(g.pageLabel)} 頁</span></label>`).join('');
+    $('#impPageInput').value = '';
+    $('#impPageMsg').textContent = '';
+    dlg.querySelector('input[name=impMode][value=all]').checked = true;
+
+    const mode = () => dlg.querySelector('input[name=impMode]:checked').value;
+
+    /** 依目前的選擇算出要匯入哪些列；格式有問題時回傳 { error }。 */
+    const pick = () => {
+      if (mode() === 'all') return { rows };
+      if (mode() === 'keeper'){
+        const sel = new Set([...$('#impKeeperList').querySelectorAll('input:checked')]
+                      .map(c => groups[+c.dataset.gi].key));
+        return { rows: rows.filter(r => sel.has(r._keeperId || r._keeper || '(未標示)')) };
+      }
+      try{
+        const pset = parsePageRange($('#impPageInput').value, pageCount);
+        return { rows: rows.filter(r => pset.has(r._page)) };
+      }catch(e){ return { error: e.message }; }
+    };
+
+    const refresh = () => {
+      $('#impKeeperBox').classList.toggle('on', mode() === 'keeper');
+      $('#impPageBox').classList.toggle('on', mode() === 'pages');
+      const r = pick();
+      $('#impPageMsg').textContent = mode() === 'pages' ? (r.error || '') : '';
+      $('#impPageMsg').style.color = r.error ? 'var(--danger)' : 'var(--muted)';
+      const n = r.rows ? r.rows.length : 0;
+      $('#impPicked').textContent = r.error ? '—' : `已選 ${n} 項`;
+      $('#impOk').disabled = !!r.error || n === 0;
+      $('#impOk').textContent = n ? `匯入 ${n} 項` : '匯入';
+    };
+
+    dlg.oninput = refresh;
+    dlg.onchange = refresh;
+    $('#impSelAll').onclick = () => {
+      $('#impKeeperList').querySelectorAll('input').forEach(c => c.checked = true);
+      refresh();
+    };
+    $('#impSelNone').onclick = () => {
+      $('#impKeeperList').querySelectorAll('input').forEach(c => c.checked = false);
+      refresh();
+    };
+
+    const done = value => { dlg.oninput = dlg.onchange = null; dlg.close(); resolve(value); };
+    $('#impOk').onclick     = () => { const r = pick(); if (!r.error && r.rows.length) done(r.rows); };
+    $('#impCancel').onclick = () => done(null);
+    dlg.onclose             = () => resolve(null);      // Esc 關閉也算取消
+
+    refresh();
+    dlg.showModal();
+  });
+}
+
+/**
  * 匯入資產清單。支援兩種檔案：
  *   .pdf  財產系統匯出的「固定資產盤點表」，讀文字層（pdf-reader.js）
  *   .csv  本工具「下載目前清單 CSV」存下來的檔案
- * 會套用畫面上填的保管人／分機，並略過設備編號重複的項目。
+ * PDF 會先問要匯入哪些範圍；保管人以 PDF 頁首讀到的為準，
+ * 讀不到時才用畫面上填的。設備編號重複的項目會略過。
  */
 async function handleSheetFile(f){
   const bar = $('#impBar'), msg = $('#impMsg');
@@ -28,6 +102,13 @@ async function handleSheetFile(f){
         return;
       }
       rows = rowsFromPdf(res);
+      bar.style.display = 'none';
+      // 整個部門一起印時，先問要匯入哪一段
+      rows = await askImportScope(rows, res.pages.length);
+      if (!rows){
+        msg.innerHTML = '<div class="warnbox">已取消匯入。</div>';
+        return;
+      }
     } else {
       let t = await f.text();
       if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
@@ -49,8 +130,9 @@ async function handleSheetFile(f){
       const k = key(r['設備編號']);
       if (k && have.has(k)){ dup++; continue; }
       if (k) have.add(k);
-      state.assets.push(blankAsset({ ...r, '保管人': keeper || r['保管人'] || '',
-                                     '分機': ext || r['分機'] || '' }));
+      // 保管人以檔案裡讀到的為準（PDF 每頁都有），手填的只用來補空白
+      state.assets.push(blankAsset({ ...r, '保管人': r['保管人'] || keeper,
+                                     '分機': r['分機'] || ext }));
       added++;
     }
     rematchAll(); render();
